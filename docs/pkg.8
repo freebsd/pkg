@@ -25,7 +25,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd November 6, 2026
+.Dd December 2, 2026
 .Dt PKG 8
 .Os
 .\" ---------------------------------------------------------------------------
@@ -335,8 +335,11 @@ Backup of a previous file replaced by
 .El
 .\" ---------------------------------------------------------------------------
 .Sh EXAMPLES
-Search for a package:
-.Dl % pkg search perl
+Search for a package by case-insensitive name:
+.Dl % pkg search -i perl
+.Pp
+Search for a package by case-sensitive comment:
+.Dl % pkg search -c Quake
 .Pp
 Install a package:
 .Dl Installing must specify a unique origin or version otherwise it will try installing all matches.
