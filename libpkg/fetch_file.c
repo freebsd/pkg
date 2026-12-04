@@ -162,6 +162,12 @@ stdio_fetch(struct pkg_repo *repo, int dest, struct fetch_item *fi)
 		if (fi->size > 0 && pkg_emit_progress_tick(done, fi->size))
 			return (EPKG_CANCEL);
 	}
+	/*
+	 * The size of a transfer is not always known in advance (chunked
+	 * transfer encoding) and a transfer can end before the announced
+	 * size: close the progress bar in all cases.
+	 */
+	pkg_emit_progress_tick(done, done);
 	if (fi->max_size > 0 && done == fi->max_size &&
 	    (fi->size == 0 || fi->size > fi->max_size)) {
 		pkg_emit_error("fetch exceeds configured size limit");
