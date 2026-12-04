@@ -43,51 +43,41 @@
 
 typedef vec_t(struct pkg_job_request *) conflict_chain_t;
 
-static size_t
-conflict_items_lower_bound(const conflict_itemv_t *v, uint64_t hash)
+static void
+conflict_items_key(uint64_t hash, char *key, size_t size)
 {
-	size_t lo = 0, hi = v->len;
-
-	while (lo < hi) {
-		size_t mid = lo + (hi - lo) / 2;
-		if (v->d[mid].hash < hash)
-			lo = mid + 1;
-		else
-			hi = mid;
-	}
-
-	return (lo);
+	snprintf(key, size, "%016llx", (unsigned long long)hash);
 }
 
-static struct pkg_jobs_conflict_item *
-conflict_items_find(const conflict_itemv_t *v, uint64_t hash)
+static struct pkg_job_universe_item *
+conflict_items_find(hash_t *h, uint64_t hash)
 {
-	size_t pos = conflict_items_lower_bound(v, hash);
+	char key[17];
 
-	if (pos < v->len && v->d[pos].hash == hash)
-		return (&v->d[pos]);
-	return (NULL);
+	conflict_items_key(hash, key, sizeof(key));
+
+	return (hash_get_value(h, key));
 }
 
 static void
-conflict_items_insert(conflict_itemv_t *v, struct pkg_jobs_conflict_item item)
+conflict_items_insert(hash_t *h, uint64_t hash,
+    struct pkg_job_universe_item *item)
 {
-	size_t pos = conflict_items_lower_bound(v, item.hash);
+	char key[17];
 
-	/* Grow the array if needed before inserting */
-	if (v->len >= v->cap) {
-		v->cap = (v->cap == 0) ? 1 : v->cap * 2;
-		v->d = realloc(v->d, v->cap * sizeof(*v->d));
-		if (v->d == NULL)
-			abort();
-	}
-	/* Shift elements right to make room at pos */
-	if (pos < v->len) {
-		memmove(&v->d[pos + 1], &v->d[pos],
-		    (v->len - pos) * sizeof(*v->d));
-	}
-	v->d[pos] = item;
-	v->len++;
+	conflict_items_key(hash, key, sizeof(key));
+	hash_add(h, key, item, NULL);
+}
+
+static void
+conflict_items_replace(hash_t *h, uint64_t hash,
+    struct pkg_job_universe_item *item)
+{
+	char key[17];
+
+	conflict_items_key(hash, key, sizeof(key));
+	hash_del(h, key);
+	hash_add(h, key, item, NULL);
 }
 
 static struct sipkey kinit;
@@ -322,28 +312,13 @@ pkg_conflicts_register_chain(struct pkg_jobs *j, universe_itemv_t *uv1,
  */
 static struct pkg *
 pkg_conflicts_check_local_path(const char *path, const char *uid,
-	struct pkg_jobs *j)
+	struct pkg_jobs *j, sqlite3_stmt *stmt)
 {
-	const char sql_local_conflict[] = ""
-		"SELECT p.name as uniqueid FROM packages AS p "
-		"INNER JOIN files AS f "
-		"ON p.id = f.package_id "
-		"WHERE f.path = ?1;";
-	sqlite3_stmt *stmt;
-	int ret;
 	struct pkg *p = NULL;
 
-	ret = sqlite3_prepare_v2(j->db->sqlite, sql_local_conflict, -1,
-		&stmt, NULL);
-	if (ret != SQLITE_OK) {
-		ERROR_SQLITE(j->db->sqlite, sql_local_conflict);
-		return (NULL);
-	}
-
-	sqlite3_bind_text(stmt, 1,
-		path, -1, SQLITE_STATIC);
-	sqlite3_bind_text(stmt, 2,
-		uid, -1, SQLITE_STATIC);
+	sqlite3_reset(stmt);
+	sqlite3_clear_bindings(stmt);
+	sqlite3_bind_text(stmt, 1, path, -1, SQLITE_STATIC);
 	pkgdb_debug(4, stmt);
 
 	if (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -351,7 +326,8 @@ pkg_conflicts_check_local_path(const char *path, const char *uid,
 		 * We have found the conflict with some other chain, so find that chain
 		 * or update the universe
 		 */
-		const char *uid_local = sqlite3_column_text(stmt, 0);
+		const char *uid_local =
+		    (const char *)sqlite3_column_text(stmt, 0);
 
 		p = pkg_jobs_universe_get_local(j->universe,
 			uid_local, 0);
@@ -359,15 +335,13 @@ pkg_conflicts_check_local_path(const char *path, const char *uid,
 
 		assert(!STREQ(uid, p->uid));
 
-		if (pkg_get_conflict(p, uid) == NULL) {
-			/* We need to register the conflict between two universe chains */
-			sqlite3_finalize(stmt);
-			return (p);
-		}
+		/* We need to register the conflict between two universe chains */
+		if (pkg_get_conflict(p, uid) != NULL)
+			p = NULL;
 	}
+	sqlite3_reset(stmt);
 
-	sqlite3_finalize(stmt);
-	return (NULL);
+	return (p);
 }
 
 static struct pkg_job_universe_item *
@@ -394,28 +368,27 @@ pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
 	struct pkg_job_universe_item *it, struct sipkey *k)
 {
 	const char *uid1, *uid2;
-	struct pkg_jobs_conflict_item *cit;
+	struct pkg_job_universe_item *cit;
 	struct pkg_conflict *c;
 	uint64_t hv;
 
 	hv = siphash24(path, strlen(path), k);
-	cit = conflict_items_find(&j->conflict_items, hv);
+	cit = conflict_items_find(j->conflict_items, hv);
 
 	if (cit == NULL) {
 		/* New entry */
-		struct pkg_jobs_conflict_item new_item = { .hash = hv, .item = it };
-		conflict_items_insert(&j->conflict_items, new_item);
+		conflict_items_insert(j->conflict_items, hv, it);
 	}
 	else {
 		/* Check the same package */
-		if (cit->item == it)
+		if (cit == it)
 			return (NULL);
 
 		uid1 = it->pkg->uid;
-		uid2 = cit->item->pkg->uid;
+		uid2 = cit->pkg->uid;
 		if (STREQ(uid1, uid2)) {
 			/* The same upgrade chain, just upgrade item for speed */
-			cit->item = it;
+			conflict_items_replace(j->conflict_items, hv, it);
 			return (NULL);
 		}
 
@@ -437,7 +410,7 @@ pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
 			return (pkg_conflicts_handle_collision(j, path, it, k, uid1, uid2));
 		}
 
-		return (cit->item);
+		return (cit);
 	}
 
 	return (NULL);
@@ -447,10 +420,24 @@ static void
 pkg_conflicts_check_chain_conflict(struct pkg_job_universe_item *it,
 	struct pkg_job_universe_item *local, struct pkg_jobs *j)
 {
+	static const char sql_local_conflict[] = ""
+		"SELECT p.name as uniqueid FROM packages AS p "
+		"INNER JOIN files AS f "
+		"ON p.id = f.package_id "
+		"WHERE f.path = ?1;";
 	struct pkg_file *fcur;
-	struct pkg *p;
 	struct pkg_job_universe_item *cun;
+	sqlite3_stmt *stmt = NULL;
+	struct pkg *p;
 	struct sipkey *k;
+
+	/*
+	 * A path is looked up for every file of the package: prepare the
+	 * statement once and reuse it, instead of preparing it each time.
+	 */
+	if (sqlite3_prepare_v2(j->db->sqlite, sql_local_conflict, -1, &stmt,
+	    NULL) != SQLITE_OK)
+		ERROR_SQLITE(j->db->sqlite, sql_local_conflict);
 
 	vec_foreach(it->pkg->files, _fi) {
 		fcur = &it->pkg->files.d[_fi];
@@ -464,7 +451,10 @@ pkg_conflicts_check_chain_conflict(struct pkg_job_universe_item *it,
 				continue;
 		}
 		/* Check for local conflict in db */
-		p = pkg_conflicts_check_local_path(fcur->path, it->pkg->uid, j);
+		p = NULL;
+		if (stmt != NULL)
+			p = pkg_conflicts_check_local_path(fcur->path,
+			    it->pkg->uid, j, stmt);
 		pkg_debug(4, "integrity: check path %s of package %s", fcur->path,
 			it->pkg->uid);
 
@@ -478,13 +468,16 @@ pkg_conflicts_check_chain_conflict(struct pkg_job_universe_item *it,
 				pkg_conflicts_register_chain(j, uv_it, uv_cun, fcur->path);
 		}
 	}
+	if (stmt != NULL)
+		sqlite3_finalize(stmt);
 	/* XXX: dirs are currently broken terribly */
 }
 
 void
 pkg_conflicts_free(struct pkg_jobs *j)
 {
-	vec_free(&j->conflict_items);
+	hash_destroy(j->conflict_items);
+	j->conflict_items = NULL;
 }
 
 int
@@ -493,7 +486,8 @@ pkg_conflicts_append_chain(universe_itemv_t *uv,
 {
 	struct pkg_job_universe_item *lp = NULL, *cur;
 
-	/* conflict_items vec is zero-initialized by pkg_jobs_new */
+	if (j->conflict_items == NULL)
+		j->conflict_items = hash_new();
 
 	/* Find local package */
 	vec_foreach(*uv, _i) {

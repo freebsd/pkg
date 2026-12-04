@@ -122,12 +122,6 @@ struct pkg_jobs_universe {
 	int rdeps_depth;	/* track rdeps recursion to prevent explosion */
 };
 
-struct pkg_jobs_conflict_item {
-	uint64_t hash;
-	struct pkg_job_universe_item *item;
-};
-typedef vec_t(struct pkg_jobs_conflict_item) conflict_itemv_t;
-
 struct job_pattern {
 	char		*pattern;
 	char		*path;
@@ -151,7 +145,7 @@ struct pkg_jobs {
 	bool need_fetch;
 	c_charv_t *reponames;
 	const char *destdir;
-	conflict_itemv_t conflict_items;
+	hash_t	*conflict_items;	/* path hash -> universe item */
 	job_patternv_t patterns;
 	bool conservative;
 	bool pinning;
