@@ -150,6 +150,26 @@ Backend using ML-DSA-87 with keys created either by OpenSSL or by
 Only available when
 .Xr pkg 8
 is built against OpenSSL 3.5 or later.
+.It Sy slhdsa
+Backend using SLH-DSA (FIPS 205) with keys created either by OpenSSL or by
+.Nm
+.Fl -create .
+The SLH-DSA parameter set is a property of the key:
+.Nm
+.Fl -create
+generates
+.Sy SLH-DSA-SHA2-256s
+keys, and keys of any of the twelve SLH-DSA parameter sets, such as
+.Sy SLH-DSA-SHAKE-256f ,
+may be created with
+.Xr openssl 1
+and used for signing and verification.
+Running
+.Nm
+without a mode reports the parameter set of a key.
+Only available when
+.Xr pkg 8
+is built against OpenSSL 3.5 or later.
 .El
 .El
 .Ss Elliptic Curve Cryptography

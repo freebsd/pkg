@@ -5,6 +5,7 @@
 tests_init \
 	fingerprint_ecc \
 	fingerprint_mldsa \
+	fingerprint_slhdsa \
 	fingerprint_rsa \
 	fingerprint_rootdir
 
@@ -44,6 +45,15 @@ setup() {
 		_signcmd='pkg key --sign -t mldsa repo.key'
 		# The signer type selects the digest passed to sign.sh.
 		_repoargs="--sign-type mldsa --sign-cmd 'sh sign.sh' fakerepo"
+		;;
+	slhdsa)
+		atf_require_signer slhdsa
+		atf_check -o save:repo.pub -e ignore \
+			pkg key --create -t slhdsa repo.key
+		keyform=""
+		_typecmd='printf "%s\n%s\n" "TYPE" "slhdsa"'
+		_signcmd='pkg key --sign -t slhdsa repo.key'
+		_repoargs="--sign-type slhdsa --sign-cmd 'sh sign.sh' fakerepo"
 		;;
 	esac
 	: ${_signcmd:="openssl dgst $keyform -sign repo.key -sha256 -binary"}
@@ -107,6 +117,17 @@ fingerprint_ecc_body() {
 
 fingerprint_mldsa_body() {
 	setup "" "mldsa"
+
+	atf_check \
+		-o ignore \
+		-e match:".*extracting signature of repo.*" \
+		pkg -dd -o REPOS_DIR="${TMPDIR}" \
+		-o PKG_CACHEDIR="${TMPDIR}" update
+	check_loaded
+}
+
+fingerprint_slhdsa_body() {
+	setup "" "slhdsa"
 
 	atf_check \
 		-o ignore \
