@@ -14,6 +14,7 @@ SRCS=	backup_lib.c \
 	clean_cache.c \
 	metalog.c \
 	pkg_checksum.c \
+	filesdb.c \
 	pkg_manifest.c \
 	pkg_repo_update.c \
 	pkgdb_iterator.c \

@@ -40,6 +40,7 @@
 #include "private/pkg.h"
 #include "private/pkgdb.h"
 #include "private/pkgsign.h"
+#include "private/filesdb.h"
 
 enum {
 	MSG_PKG_DONE=0,
@@ -48,6 +49,10 @@ enum {
 
 static int pkg_repo_pack_db(const char *name, const char *archive, char *path,
     struct pkgsign_ctx *ctx, struct pkg_repo_create *prc);
+static int pack_sign(struct packing *pack, struct pkgsign_ctx *sctx,
+    const char *path, const char *name);
+static int pack_command_sign(struct packing *pack, struct pkgsign_ctx *sctx,
+    const char *path, const char *cmd, const char *name);
 
 static int
 hash_file(struct pkg_repo_meta *meta, struct pkg *pkg, char *path)
@@ -127,6 +132,7 @@ hash_file(struct pkg_repo_meta *meta, struct pkg *pkg, char *path)
 
 	return (EPKG_OK);
 }
+
 
 struct pkg_fts_item {
 	char *fts_accpath;
@@ -670,6 +676,80 @@ pkg_repo_create_set_signkey(struct pkg_repo_create *prc, const char *signkey)
 }
 
 static int
+pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
+{
+	char list[MAXPATHLEN];
+	char db[MAXPATHLEN];
+	char archive[MAXPATHLEN];
+	char member[MAXPATHLEN];
+	struct stat st;
+	struct packing *pack;
+	int ffd, dfd;
+	int ret = EPKG_OK;
+
+	snprintf(list, sizeof(list), "%s/%s", prc->outdir, prc->meta->filesite);
+	snprintf(db, sizeof(db), "%s/%s.db", prc->outdir,
+	    prc->meta->filesite);
+	snprintf(archive, sizeof(archive), "%s/%s", prc->outdir,
+	    prc->meta->filesite_archive);
+	snprintf(member, sizeof(member), "%s.db", prc->meta->filesite);
+
+	if (stat(list, &st) == -1) {
+		pkg_emit_errno("stat", list);
+		return (EPKG_FATAL);
+	}
+
+	/*
+	 * Ship the listing packed and indexed as well, so that the clients
+	 * can look a path up without decompressing it.  The plain listing is
+	 * kept for the clients which do not know about the packed one.
+	 */
+	ffd = open(list, O_RDONLY);
+	if (ffd == -1)
+		return (EPKG_FATAL);
+	dfd = open(db, O_CREAT|O_TRUNC|O_WRONLY, 0644);
+	if (dfd == -1) {
+		close(ffd);
+		return (EPKG_FATAL);
+	}
+	ret = pkg_filesdb_pack(ffd, dfd);
+	close(ffd);
+	close(dfd);
+	if (ret != EPKG_OK) {
+		unlink(db);
+		return (EPKG_FATAL);
+	}
+
+	if (packing_init(&pack, archive, prc->meta->packing_format, -1, 0,
+	    (time_t)-1, true) != EPKG_OK) {
+		unlink(db);
+		return (EPKG_FATAL);
+	}
+
+	if (prc->sign.key != NULL) {
+		ret = pack_sign(pack, sctx, list, "signature");
+		if (ret == EPKG_OK)
+			ret = pack_sign(pack, sctx, db, "signature.db");
+	} else if (prc->sign.cmd != NULL) {
+		ret = pack_command_sign(pack, sctx, list, prc->sign.cmd,
+		    prc->meta->filesite);
+		if (ret == EPKG_OK)
+			ret = pack_command_sign(pack, sctx, db, prc->sign.cmd,
+			    member);
+	}
+	packing_append_file_attr(pack, list, prc->meta->filesite, "root",
+	    "wheel", 0644, 0);
+	packing_append_file_attr(pack, db, member, "root", "wheel", 0644, 0);
+
+	packing_finish(pack);
+	unlink(list);
+	unlink(db);
+
+	return (ret);
+
+}
+
+static int
 pkg_repo_create_pack_and_sign(struct pkg_repo_create *prc)
 {
 	char repo_path[MAXPATHLEN];
@@ -710,11 +790,7 @@ pkg_repo_create_pack_and_sign(struct pkg_repo_create *prc)
 	pkg_emit_progress_tick(nfile++, files_to_pack);
 
 	if (prc->filelist) {
-		snprintf(repo_path, sizeof(repo_path), "%s/%s", prc->outdir,
-		    prc->meta->filesite);
-		snprintf(repo_archive, sizeof(repo_archive), "%s/%s",
-		    prc->outdir, prc->meta->filesite_archive);
-		if (pkg_repo_pack_db(prc->meta->filesite, repo_archive, repo_path, sctx, prc) != EPKG_OK) {
+		if (pkg_repo_pack_filesite(prc, sctx) != EPKG_OK) {
 			ret = EPKG_FATAL;
 			goto cleanup;
 		}

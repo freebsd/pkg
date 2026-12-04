@@ -47,6 +47,7 @@
 #include "private/event.h"
 #include "private/pkg.h"
 #include "private/pkgdb.h"
+#include "private/filesdb.h"
 #include "private/utils.h"
 #include "binary.h"
 
@@ -782,6 +783,45 @@ idvec_new(void)
 	return (v);
 }
 
+/*
+ * Build the statement returning the packages of the given ids, used by both
+ * the listing and the database lookups.
+ */
+static int
+pkg_repo_binary_which_stmt(struct pkg_repo *repo, idvec_t *ids,
+    sqlite3_stmt **out_stmt)
+{
+	sqlite3 *sqlite = PRIV_GET(repo);
+	sb_t sqlstr = sb_init();
+	char *sqlcmd;
+
+	if (ids->len == 0) {
+		*out_stmt = NULL;
+		return (EPKG_OK);
+	}
+
+	sb_printf(&sqlstr,
+	    "SELECT p.id, p.origin, p.name, p.version, p.comment, "
+	    "p.name as uniqueid, "
+	    "p.prefix, p.desc, p.arch, p.maintainer, p.www, "
+	    "p.licenselogic, p.flatsize, p.pkgsize, "
+	    "p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+	    "FROM packages AS p WHERE p.id IN (", repo->name);
+	for (size_t i = 0; i < ids->len; i++) {
+		if (i > 0)
+			sb_cat_c(&sqlstr, ',');
+		sb_printf(&sqlstr, "%" PRId64, ids->d[i]);
+	}
+	sb_cat(&sqlstr, ") ORDER BY p.name;");
+
+	sqlcmd = sb_get(&sqlstr);
+	*out_stmt = prepare_sql(sqlite, sqlcmd);
+	free(sqlcmd);
+	sb_fini(&sqlstr);
+
+	return (*out_stmt == NULL ? EPKG_FATAL : EPKG_OK);
+}
+
 static int
 pkg_repo_binary_file_which_parse(FILE *fp, struct pkg_repo *repo,
     const char *path, sqlite3_stmt **out_stmt)
@@ -930,31 +970,7 @@ pkg_repo_binary_file_which_parse(FILE *fp, struct pkg_repo *repo,
 		goto cleanup;
 	}
 
-	/* Build SQL to fetch package details for matching IDs */
-	sb_t sqlstr = sb_init();
-	sb_printf(&sqlstr,
-	    "SELECT p.id, p.origin, p.name, p.version, p.comment, "
-	    "p.name as uniqueid, "
-	    "p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-	    "p.licenselogic, p.flatsize, p.pkgsize, "
-	    "p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
-	    "FROM packages AS p WHERE p.id IN (", repo->name);
-
-	for (size_t i = 0; i < matching_ids->len; i++) {
-		if (i > 0)
-			sb_cat_c(&sqlstr, ',');
-		sb_printf(&sqlstr, "%" PRId64, matching_ids->d[i]);
-	}
-	sb_cat(&sqlstr, ") ORDER BY p.name;");
-
-	char *sqlcmd = sb_get(&sqlstr);
-	*out_stmt = prepare_sql(sqlite, sqlcmd);
-	free(sqlcmd);
-
-	if (*out_stmt == NULL)
-		ret = EPKG_FATAL;
-	else
-		ret = EPKG_OK;
+	ret = pkg_repo_binary_which_stmt(repo, matching_ids, out_stmt);
 
 cleanup:
 	idvec_free(matching_ids);
@@ -1145,6 +1161,107 @@ archive_read_close_fn(void *p)
 	return 0;
 }
 
+struct fdb_glob_ctx {
+	sqlite3		*sqlite;
+	sqlite3_stmt	*id_stmt;
+	const char	*pattern;
+	fwpairv_t	*pairs;
+};
+
+static int64_t
+pkg_repo_binary_filesdb_pkgid(sqlite3_stmt *id_stmt, const char *name,
+    const char *version)
+{
+	int64_t id = -1;
+
+	sqlite3_reset(id_stmt);
+	sqlite3_bind_text(id_stmt, 1, name, -1, SQLITE_TRANSIENT);
+	sqlite3_bind_text(id_stmt, 2, version, -1, SQLITE_TRANSIENT);
+	if (sqlite3_step(id_stmt) == SQLITE_ROW)
+		id = sqlite3_column_int64(id_stmt, 0);
+
+	return (id);
+}
+
+static int
+pkg_repo_binary_filesdb_glob_cb(const char *path, const char *name,
+    const char *version, void *ud)
+{
+	struct fdb_glob_ctx *ctx = ud;
+	struct file_which_pair pair;
+	int64_t id;
+
+	id = pkg_repo_binary_filesdb_pkgid(ctx->id_stmt, name, version);
+	if (id < 0)
+		return (0);
+	pair.pkgid = id;
+	pair.path = xstrdup(path);
+	vec_push(ctx->pairs, pair);
+
+	return (0);
+}
+
+/*
+ * Answer a lookup from the packed and indexed file listing: only the bucket
+ * the path hashes to is decompressed.
+ */
+static int
+pkg_repo_binary_file_which_filesdb(int fd, struct pkg_repo *repo,
+    const char *path, bool glob, sqlite3_stmt **out_stmt, fwpairv_t *out_pairs)
+{
+	static const char id_sql[] = "SELECT id FROM packages WHERE name = ?1 "
+	    "AND version = ?2 LIMIT 1;";
+	struct pkg_filesdb *fdb;
+	sqlite3 *sqlite = PRIV_GET(repo);
+	sqlite3_stmt *id_stmt;
+	int ret = EPKG_OK;
+
+	fdb = pkg_filesdb_open(fd);
+	if (fdb == NULL)
+		return (EPKG_FATAL);
+
+	id_stmt = prepare_sql(sqlite, id_sql);
+	if (id_stmt == NULL) {
+		pkg_filesdb_free(fdb);
+		return (EPKG_FATAL);
+	}
+
+	if (glob) {
+		struct fdb_glob_ctx ctx = {
+			.sqlite = sqlite,
+			.id_stmt = id_stmt,
+			.pattern = path,
+			.pairs = out_pairs,
+		};
+
+		pkg_filesdb_glob(fdb, path, pkg_repo_binary_filesdb_glob_cb, &ctx);
+	}
+	else {
+		const char **names = NULL, **versions = NULL;
+		size_t i, n;
+		idvec_t *ids = idvec_new();
+
+		n = pkg_filesdb_lookup(fdb, path, &names, &versions);
+		for (i = 0; i < n; i++) {
+			int64_t id = pkg_repo_binary_filesdb_pkgid(id_stmt,
+			    names[i], versions[i]);
+
+			if (id >= 0)
+				vec_push(ids, id);
+		}
+		if (ids->len == 0)
+			*out_stmt = NULL;
+		else
+			ret = pkg_repo_binary_which_stmt(repo, ids, out_stmt);
+		idvec_free(ids);
+	}
+
+	sqlite3_finalize(id_stmt);
+	pkg_filesdb_free(fdb);
+
+	return (ret);
+}
+
 static int
 pkg_repo_binary_file_which_read(struct pkg_repo *repo, const char *path,
     bool glob, sqlite3_stmt **out_stmt, fwpairv_t *out_pairs)
@@ -1163,6 +1280,18 @@ pkg_repo_binary_file_which_read(struct pkg_repo *repo, const char *path,
 	fd = openat(repo->dfd, "files", O_RDONLY|O_CLOEXEC);
 	if (fd == -1)
 		return (EPKG_OK); /* no filesite at all */
+
+	char magic[sizeof(FILESDB_MAGIC)];
+	if (pread(fd, magic, sizeof(magic) - 1, 0) ==
+	    (ssize_t)(sizeof(magic) - 1)) {
+		magic[sizeof(magic) - 1] = '\0';
+		if (STREQ(magic, FILESDB_MAGIC)) {
+			rc = pkg_repo_binary_file_which_filesdb(fd, repo, path,
+			    glob, out_stmt, out_pairs);
+			close(fd);
+			return (rc);
+		}
+	}
 
 	a = archive_read_new();
 

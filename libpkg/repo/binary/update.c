@@ -643,6 +643,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	prc.manifest_len = 0;
 	prc.data_fd = -1;
 	prc.filesite_fd = -1;
+	prc.filesite_db_fd = -1;
 
 	rc = pkg_repo_fetch_data_fd(repo, &prc);
 	if (rc == EPKG_UPTODATE)

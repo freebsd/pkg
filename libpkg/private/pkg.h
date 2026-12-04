@@ -162,6 +162,7 @@ struct pkg_repo_content {
 	time_t filemtime;
 	int filesite_fd;
 	size_t filesite_len;
+	int filesite_db_fd;
 };
 
 struct pkgsign_ctx;
@@ -755,6 +756,7 @@ int pkg_fetch_file_tmp_limit(struct pkg_repo *repo, const char *url, char *dest,
 int pkg_repo_fetch_remote_extract_fd(struct pkg_repo *repo, struct pkg_repo_content *);
 int pkg_repo_fetch_data_fd(struct pkg_repo *repo, struct pkg_repo_content *);
 int pkg_repo_save_filesite(struct pkg_repo *repo, time_t orig_mtime);
+int pkg_repo_compress_fd(int in_fd, int out_fd, int64_t len, bool progress);
 
 struct pkg_repo_meta *pkg_repo_meta_default(void);
 int pkg_repo_meta_load(const int fd, struct pkg_repo_meta **target);

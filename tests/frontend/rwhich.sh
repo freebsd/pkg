@@ -13,7 +13,8 @@ tests_init \
 	rwhich_repo_flag \
 	rwhich_shared_dirs \
 	rwhich_glob_realpath \
-	rwhich_no_filelist
+	rwhich_no_filelist \
+	rwhich_packed_format
 
 rwhich_basic_body() {
 	mkdir -p usr/local/bin usr/local/lib
@@ -418,6 +419,45 @@ EOF
 	atf_check \
 		-o match:"was not found in the repository" \
 		-s exit:1 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
+}
+
+rwhich_packed_format_body() {
+	# A repo created with -l ships the packed listing, and the client stores
+	# it as is instead of recompressing it.
+	mkdir -p usr/local/bin
+	touch usr/local/bin/mybin
+
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	cat << EOF >> test.ucl
+files: {
+    ${TMPDIR}/usr/local/bin/mybin: "",
+}
+EOF
+
+	atf_check -s exit:0 pkg create -M test.ucl
+	atf_check -o ignore -e empty -s exit:0 pkg repo -l .
+
+	mkdir reposconf
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true
+}
+EOF
+
+	atf_check -o ignore -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+
+	# The cached listing must be the packed one, not the legacy stream
+	atf_check -o inline:"PKGFDB1\n" \
+	    sh -c "head -c 8 ${TMPDIR}/repos/local/files"
+
+	atf_check \
+		-o match:"is provided by package test-1" \
+		-s exit:0 \
 		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
 		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
 }

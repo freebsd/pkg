@@ -93,6 +93,21 @@ The name of the uncompressed file listing
 .It Cm filesite_archive
 The base name of the compressed file listing archive
 .Pq default: Pa files .
+The archive contains the listing under the name given by
+.Cm filesite ,
+and the same listing packed and indexed under that name followed by
+.Pa .db ,
+each of them signed on its own.
+The packed form stores the paths sorted, split over independently
+compressed blocks, with an index giving the first path of every block: a
+lookup is a binary search in the index followed by the decompression of a
+single block.
+See
+.Xr pkg-filesdb 5
+for the layout of that packed form.
+The compressed copy lets the clients store the listing without compressing
+it again; it is ignored by the clients and the repositories which do not
+know about it.
 .It Cm maintainer
 Optional maintainer string.
 .It Cm source

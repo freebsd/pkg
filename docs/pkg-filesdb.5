@@ -1,0 +1,139 @@
+.\"
+.\" SPDX-License-Identifier: BSD-2-Clause
+.\"
+.\" Copyright (c) 2026 Baptiste Daroussin <bapt@FreeBSD.org>
+.\"
+.Dd December 5, 2026
+.Dt PKG-FILESDB 5
+.Os
+.Sh NAME
+.Nm filesdb
+.Nd packed repository file listing format
+.Sh DESCRIPTION
+A repository can ship, next to the plain listing of the files its packages
+install, a packed form of it used by
+.Xr pkg-rwhich 8
+to find the package providing a path.
+.Pp
+The plain listing is a text stream that has to be decompressed and walked
+entirely to answer a lookup.
+The packed form stores the same paths sorted, split over blocks that are
+compressed independently, and carries an index giving the first path of
+every block.
+A lookup is then a binary search in the index followed by the decompression
+of a single block.
+.Pp
+The packed form is stored in the
+.Pa filesite
+archive of the repository
+.Pq see Xr pkg-repository 5 ,
+as a member named after the
+.Cm filesite
+entry of the metadata followed by
+.Pa .db .
+That member is signed on its own, like the other members of the archive.
+.Pp
+Apart from the blocks, the format is plain text: it stays readable and does
+not depend on the endianness of the machine which built the repository.
+.Sh FILE LAYOUT
+The file starts with a header made of lines of the form
+.Dq Ar key Ar value... :
+.Bl -tag -width "pkgtable offset length"
+.It Dv PKGFDB1
+Magic string, alone on the first line.
+.It Dv version
+Format version, currently
+.Dv 1 .
+.It Dv nblocks
+Number of blocks.
+.It Dv pkgtable Ar offset length
+Position and length of the block holding the package table.
+.It Dv index Ar offset
+Position of the index.
+.El
+.Pp
+A blank line closes the header.
+The header is followed by the blocks, then by the index, so that the
+offsets of the blocks are known before the index is written.
+.Pp
+Every offset and length is written in decimal on a fixed number of digits,
+so that the header can be rewritten at its place once the blocks are
+written.
+.Sh BLOCKS
+Each block is an independent zstd frame, as produced by
+.Xr libarchive 3
+with the raw format and the zstd filter.
+Blocks hold about 256 kilobytes of uncompressed data, a compromise between
+the compression ratio, the time needed to decompress one of them and the
+time needed to walk them all.
+.Pp
+There are two kinds of blocks: the package table and the path blocks.
+.Ss Package table
+The package table is a single block of lines of the form
+.Dq Ar name Ar version .
+The package identifier used by the path blocks is the zero-based line
+number of the package in that table.
+Paths are recorded with that identifier so that the package table is stored
+only once, whatever the number of paths.
+.Ss Path blocks
+A path block holds a line of the form
+.Dq Li c Ar count Ar ids-offset ,
+then
+.Ar count
+lines giving the paths, then
+.Ar count
+identifiers of four bytes each, little endian.
+.Pp
+The path lines are in path order and hold the number of bytes the path
+shares with the previous path of the block, a space, and the rest of the
+path.
+Paths are therefore front coded: an entry only carries the last
+.Ar prefix-length
+bytes of the previous path of the same block, followed by
+.Ar suffix .
+The length is clamped to the length of the previous path when the block is
+read, so that an entry can shorten the path it inherits.
+The front coding restarts at the beginning of every block, which is what
+makes the blocks independent.
+.Pp
+The identifiers form a column of their own, at
+.Ar ids-offset
+from the start of the block: one of them is read for each path line, in the
+same order.
+They are kept apart from the paths so that they do not cost a variable
+amount of text on every line.
+.Pp
+Several packages can provide the same path.
+Such entries are adjacent.
+.Sh INDEX
+The index holds one line per block, in the order the blocks were written,
+of the form
+.Dq Ar offset Ar length Ar first-path .
+.Pp
+.Ar first-path
+is the path of the first entry of the block: it is the key the binary
+search works on.
+A lookup finds the last block whose first path is not greater than the
+wanted path, decompresses it and compares the wanted path against the paths
+of its entries.
+.Pp
+Walks read every block in order, except when answering a
+.Xr fnmatch 3
+pattern: the bytes of the pattern which come before the first character
+.Xr fnmatch 3
+interprets, if any, bounds the paths which can match, and only the blocks
+covering them are decompressed.
+The file name of an entry is matched before its directory, so that most of
+the entries are rejected without interpreting the whole pattern.
+.Sh COMPATIBILITY
+The first line of the file, the magic string, tells the format version
+apart: a client which does not know it falls back to the plain listing, and
+a repository which does not ship the packed form is read from the plain
+listing as before.
+The plain listing is therefore still shipped next to the packed form for
+the clients which predate it.
+.Sh SEE ALSO
+.Xr pkg-repository 5 ,
+.Xr pkg 8 ,
+.Xr pkg-repo 8 ,
+.Xr pkg-rwhich 8

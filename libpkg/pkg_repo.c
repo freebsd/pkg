@@ -284,8 +284,10 @@ struct pkg_extract_cbdata {
 	int afd;
 	int tfd;
 	const char *fname;
+	const char *signame;
 	int64_t max_extracted_size;
 	bool need_sig;
+	bool optional;
 	bool extracted;
 };
 
@@ -356,7 +358,8 @@ pkg_repo_meta_extract_signature_pubkey(int fd, void *ud)
 	archive_read_open_fd(a, cb->afd, 4096);
 
 	while (archive_read_next_header(a, &ae) == ARCHIVE_OK) {
-		if (cb->need_sig && STREQ(archive_entry_pathname(ae), "signature")) {
+		if (cb->need_sig &&
+		    STREQ(archive_entry_pathname(ae), cb->signame)) {
 			entry_size = archive_entry_size(ae);
 			if (entry_size <= 0 || entry_size > PKG_REPO_MAX_SIGNATURE_SIZE) {
 				pkg_emit_error("invalid repository signature entry size");
@@ -635,7 +638,7 @@ pkg_repo_parse_sigkeys(const char *in, int inlen, hash_t **sc)
 static int
 pkg_repo_archive_extract_archive(int fd, const char *file,
     struct pkg_repo *repo, int dest_fd,
-    hash_t **signatures)
+    hash_t **signatures, bool optional, const char *signame)
 {
 	hash_t *sc = NULL;
 	struct sig_cert *s;
@@ -651,7 +654,9 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 
 	cbdata.afd = fd;
 	cbdata.fname = file;
+	cbdata.signame = signame != NULL ? signame : "signature";
 	cbdata.tfd = dest_fd;
+	cbdata.optional = optional;
 	cbdata.extracted = false;
 	if (pkg_repo_get_temp_limit(dest_fd, &cbdata.max_extracted_size) != EPKG_OK)
 		return (EPKG_FATAL);
@@ -679,7 +684,7 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 				s->type = xstrdup("rsa");
 			s->sig = sig;
 			s->siglen = siglen;
-			strlcpy(s->name, "signature", sizeof(s->name));
+			strlcpy(s->name, cbdata.signame, sizeof(s->name));
 			hash_safe_add(sc, s->name, s, NULL);
 		}
 	}
@@ -695,7 +700,7 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 				return (EPKG_FATAL);
 			}
 		}
-		else {
+		else if (!cbdata.optional) {
 			pkg_emit_error("No signature found");
 			return (EPKG_FATAL);
 		}
@@ -706,7 +711,7 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 			&cbdata, (char **)&sig, &siglen) == EPKG_OK) {
 			free(sig);
 		}
-		else {
+		else if (!cbdata.optional) {
 			pkg_emit_error("Repo extraction failed");
 			return (EPKG_FATAL);
 		}
@@ -723,26 +728,27 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 	return EPKG_OK;
 }
 
+/*
+ * Check the signatures collected from a repository archive against the
+ * content they are supposed to cover.  The signature covering the content
+ * is looked up by name first, so that an archive holding several signed
+ * contents does not try the signatures of one against another.
+ */
 static int
-pkg_repo_archive_extract_check_archive(int fd, const char *file,
-    struct pkg_repo *repo, int dest_fd)
+pkg_repo_signatures_verify(struct pkg_repo *repo, hash_t *sc, int fd,
+    const char *member, const char *signame)
 {
-	hash_t *sc = NULL;
 	struct sig_cert *s;
 	const struct pkgsign_ctx *sctx;
-	const char *rkey;
+	const char *rkey, *key;
 	signature_t sigtype;
 	hash_it it;
 	int ret;
 
 	ret = EPKG_OK;
-
-	if (pkg_repo_archive_extract_archive(fd, file, repo, dest_fd, &sc)
-			!= EPKG_OK)
-		return (EPKG_FATAL);
-
 	sctx = NULL;
 	sigtype = pkg_repo_signature_type(repo);
+	key = sigtype == SIG_PUBKEY ? signame : member;
 
 	if (sigtype == SIG_PUBKEY) {
 		rkey = pkg_repo_key(repo);
@@ -758,9 +764,12 @@ pkg_repo_archive_extract_check_archive(int fd, const char *file,
 			ret = EPKG_FATAL;
 			goto cleanup;
 		}
-		it = hash_iterator(sc);
-		hash_next(&it); /* check that there is content is already above */
-		s = (struct sig_cert *)it.value;
+		s = key != NULL ? hash_get_value(sc, key) : NULL;
+		if (s == NULL) {
+			it = hash_iterator(sc);
+			hash_next(&it); /* check that there is content is already above */
+			s = (struct sig_cert *)it.value;
+		}
 
 		ret = pkgsign_new_verify(s->type, &sctx);
 		if (ret != EPKG_OK) {
@@ -783,7 +792,7 @@ pkg_repo_archive_extract_check_archive(int fd, const char *file,
 		 * to work with, but future pkgsign_verify implementations
 		 * should not follow in its path.
 		 */
-		ret = pkgsign_verify(sctx, rkey, s->sig, s->siglen, dest_fd);
+		ret = pkgsign_verify(sctx, rkey, s->sig, s->siglen, fd);
 		if (ret != EPKG_OK) {
 			pkg_emit_error("Invalid signature, "
 					"removing repository.");
@@ -792,8 +801,27 @@ pkg_repo_archive_extract_check_archive(int fd, const char *file,
 
 		pkg_debug(1, "Signature verified with key '%s'", rkey);
 	}
-	else if (pkg_repo_signature_type(repo) == SIG_FINGERPRINT) {
+	else if (sigtype == SIG_FINGERPRINT) {
 		const char *signer_name = NULL;
+
+		s = key != NULL ? hash_get_value(sc, key) : NULL;
+		if (s != NULL) {
+			ret = pkgsign_new_verify(s->type, &sctx);
+			if (ret != EPKG_OK) {
+				pkg_emit_error("'%s' signer not found", s->type);
+				goto cleanup;
+			}
+			ret = pkgsign_verify_cert(sctx, s->cert, s->certlen,
+			    s->sig, s->siglen, fd);
+			if (ret == EPKG_OK && s->trusted) {
+				pkg_debug(1, "Signature verified with trusted fingerprint");
+				goto cleanup;
+			}
+			pkg_emit_error("No trusted certificate has been used "
+			    "to sign the repository");
+			ret = EPKG_FATAL;
+			goto cleanup;
+		}
 
 		hash_foreach(sc, it) {
 			s = (struct sig_cert *)it.value;
@@ -814,7 +842,7 @@ pkg_repo_archive_extract_check_archive(int fd, const char *file,
 			}
 
 			ret = pkgsign_verify_cert(sctx, s->cert, s->certlen, s->sig,
-			     s->siglen, dest_fd);
+			     s->siglen, fd);
 			if (ret == EPKG_OK && s->trusted) {
 				pkg_debug(1, "Signature verified with trusted fingerprint");
 				break;
@@ -829,7 +857,23 @@ pkg_repo_archive_extract_check_archive(int fd, const char *file,
 	}
 
 cleanup:
+	return (ret);
+}
+
+static int
+pkg_repo_archive_extract_check_archive(int fd, const char *file,
+    struct pkg_repo *repo, int dest_fd)
+{
+	hash_t *sc = NULL;
+	int ret;
+
+	if (pkg_repo_archive_extract_archive(fd, file, repo, dest_fd, &sc,
+	    false, NULL) != EPKG_OK)
+		return (EPKG_FATAL);
+
+	ret = pkg_repo_signatures_verify(repo, sc, dest_fd, file, NULL);
 	pkg_repo_signatures_free(sc);
+
 	return (ret);
 }
 
@@ -898,6 +942,61 @@ pkg_repo_fetch_remote_extract_fd(struct pkg_repo *repo, struct pkg_repo_content 
 	    &prc->manifest_fd, &prc->manifest_len));
 }
 
+/*
+ * Extract the listing shipped already compressed, along with the signature
+ * covering it.  Repositories which do not ship it, or which do not sign it,
+ * are handled by the caller.
+ */
+static int
+pkg_repo_fetch_filesite_db(struct pkg_repo *repo, int fd, int *out_fd)
+{
+	char zstname[MAXPATHLEN];
+	char tmp[MAXPATHLEN];
+	const char *tmpdir;
+	struct stat st;
+	hash_t *sc = NULL;
+	int zfd;
+	int ret;
+
+	snprintf(zstname, sizeof(zstname), "%s.db", repo->meta->filesite);
+
+	tmpdir = getenv("TMPDIR");
+	if (tmpdir == NULL)
+		tmpdir = "/tmp";
+	snprintf(tmp, sizeof(tmp), "%s/%s.XXXXXX", tmpdir, zstname);
+	zfd = mkstemp(tmp);
+	if (zfd == -1)
+		return (EPKG_FATAL);
+	unlink(tmp);
+
+	/*
+	 * The compressed listing is signed on its own, under the name of the
+	 * member it covers, so that it can be used without decompressing it.
+	 */
+	if (pkg_repo_archive_extract_archive(fd, zstname, repo, zfd, &sc,
+	    true, "signature.db") != EPKG_OK)
+		ret = EPKG_FATAL;
+	else if (fstat(zfd, &st) == -1 || st.st_size == 0)
+		ret = EPKG_FATAL;
+	else if (pkg_repo_signature_type(repo) == SIG_NONE)
+		ret = EPKG_OK;
+	else if (sc == NULL)
+		ret = EPKG_FATAL;
+	else
+		ret = pkg_repo_signatures_verify(repo, sc, zfd, zstname,
+		    "signature.db");
+	pkg_repo_signatures_free(sc);
+
+	if (ret != EPKG_OK) {
+		close(zfd);
+		return (EPKG_FATAL);
+	}
+
+	*out_fd = zfd;
+
+	return (EPKG_OK);
+}
+
 static int
 pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 {
@@ -907,6 +1006,9 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 	struct stat st;
 	int rc = EPKG_OK;
 	const char *name = repo->meta->filesite;
+
+	prc->filesite_fd = -1;
+	prc->filesite_db_fd = -1;
 
 	/* Try to fetch filesite silently — it is optional */
 	fd = pkg_repo_fetch_remote_tmp(repo, name, "pkg", &prc->filemtime, &rc, true);
@@ -918,6 +1020,14 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 			return (EPKG_FATAL);
 	}
 
+	/* The listing shipped already compressed saves compressing it again */
+	if (pkg_repo_fetch_filesite_db(repo, fd,
+	    &prc->filesite_db_fd) == EPKG_OK) {
+		close(fd);
+		return (EPKG_OK);
+	}
+	prc->filesite_db_fd = -1;
+
 	tmpdir = getenv("TMPDIR");
 	if (tmpdir == NULL)
 		tmpdir = "/tmp";
@@ -925,6 +1035,9 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 	prc->filesite_fd = mkstemp(tmp);
 	if (prc->filesite_fd == -1) {
 		close(fd);
+		if (prc->filesite_db_fd != -1)
+			close(prc->filesite_db_fd);
+		prc->filesite_db_fd = -1;
 		return (EPKG_FATAL);
 	}
 
@@ -934,6 +1047,9 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 		close(prc->filesite_fd);
 		prc->filesite_fd = -1;
 		close(fd);
+		if (prc->filesite_db_fd != -1)
+			close(prc->filesite_db_fd);
+		prc->filesite_db_fd = -1;
 		return (EPKG_FATAL);
 	}
 
@@ -941,6 +1057,9 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 	if (fstat(prc->filesite_fd, &st) == -1 || st.st_size == 0) {
 		close(prc->filesite_fd);
 		prc->filesite_fd = -1;
+		if (prc->filesite_db_fd != -1)
+			close(prc->filesite_db_fd);
+		prc->filesite_db_fd = -1;
 		return (EPKG_FATAL);
 	}
 
@@ -957,95 +1076,161 @@ pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 }
 
 /*
+ * Write the content of in_fd, len bytes, to out_fd as a raw zstd stream.
+ * That is the representation both the repositories and the clients keep
+ * the file listing in.
+ */
+int
+pkg_repo_compress_fd(int in_fd, int out_fd, int64_t len, bool progress)
+{
+	struct archive *aw;
+	struct archive_entry *ae;
+	char clevel_buf[16];
+	char buf[65536];
+	int64_t done = 0;
+	ssize_t n;
+	int clevel;
+	int rc = EPKG_OK;
+
+	aw = archive_write_new();
+	if (aw == NULL)
+		return (EPKG_FATAL);
+	archive_write_add_filter_zstd(aw);
+	archive_write_set_format_raw(aw);
+	clevel = pkg_object_int(pkg_config_get("COMPRESSION_LEVEL"));
+	if (clevel == -1)
+		clevel = 19;
+	snprintf(clevel_buf, sizeof(clevel_buf), "%d", clevel);
+	archive_write_set_filter_option(aw, NULL, "compression-level",
+	    clevel_buf);
+	if (archive_write_open_fd(aw, out_fd) != ARCHIVE_OK) {
+		pkg_emit_error("%s", archive_error_string(aw));
+		archive_write_free(aw);
+		return (EPKG_FATAL);
+	}
+	ae = archive_entry_new();
+	archive_entry_set_pathname(ae, "files");
+	archive_entry_set_size(ae, len > 0 ? len : 0);
+	archive_entry_set_filetype(ae, AE_IFREG);
+	if (archive_write_header(aw, ae) != ARCHIVE_OK) {
+		pkg_emit_error("%s", archive_error_string(aw));
+		archive_entry_free(ae);
+		archive_write_free(aw);
+		return (EPKG_FATAL);
+	}
+	archive_entry_free(ae);
+
+	for (;;) {
+		n = read(in_fd, buf, sizeof(buf));
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			pkg_emit_errno("read", "filesite");
+			rc = EPKG_FATAL;
+			break;
+		}
+		if (n == 0)
+			break;
+		done += n;
+		if (progress && len > 0 &&
+		    (done >= 1024 * 1024 || done >= len))
+			pkg_emit_progress_tick(done, len);
+		if (archive_write_data(aw, buf, n) < 0) {
+			pkg_emit_error("%s", archive_error_string(aw));
+			rc = EPKG_FATAL;
+			break;
+		}
+	}
+	if (rc == EPKG_OK && progress && len > 0)
+		pkg_emit_progress_tick(len, len);
+	if (archive_write_close(aw) != ARCHIVE_OK)
+		rc = EPKG_FATAL;
+	archive_write_free(aw);
+
+	return (rc);
+}
+
+static int
+pkg_repo_store_fd(int in_fd, int out_fd)
+{
+	char buf[65536];
+	ssize_t n, w;
+
+	(void)lseek(in_fd, 0, SEEK_SET);
+	for (;;) {
+		n = read(in_fd, buf, sizeof(buf));
+		if (n < 0) {
+			if (errno == EINTR)
+				continue;
+			return (EPKG_FATAL);
+		}
+		if (n == 0)
+			break;
+		for (w = 0; w < n; ) {
+			ssize_t put = write(out_fd, buf + w, (size_t)(n - w));
+			if (put <= 0) {
+				if (put < 0 && errno == EINTR)
+					continue;
+				return (EPKG_FATAL);
+			}
+			w += put;
+		}
+	}
+
+	return (EPKG_OK);
+}
+
+/*
  * Fetch the filesite archive from the repo, verify its signature
- * (via sandbox), then compress the extracted data with zstd into
- * "files" in the repo directory.
+ * (via sandbox), then store the compressed file listing as "files"
+ * in the repo directory.  Repositories may ship the listing already
+ * compressed, which saves the clients from compressing it again.
  */
 int
 pkg_repo_save_filesite(struct pkg_repo *repo, time_t orig_mtime)
 {
 	struct pkg_repo_content prc = { 0 };
-	int fd, outfd;
+	int outfd;
 	int rc;
 
 	prc.filemtime = orig_mtime;
+	prc.filesite_fd = -1;
+	prc.filesite_db_fd = -1;
 
-	/* Fetch, verify signature, extract "files" member via sandbox */
+	/* Fetch, verify the signature, extract the listing via the sandbox */
 	rc = pkg_repo_fetch_filesite_fd(repo, &prc);
 	if (rc != EPKG_OK)
 		return (rc);
 
-	fd = prc.filesite_fd;
-
 	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL) {
-		close(fd);
-		return (EPKG_FATAL);
+		rc = EPKG_FATAL;
+		goto cleanup;
 	}
 
-	pkg_emit_progress_start("Compressing files");
-
-	/* Stream the extracted raw data into "files" (zstd compressed) */
-	struct archive *aw = archive_write_new();
-	archive_write_add_filter_zstd(aw);
-	archive_write_set_format_raw(aw);
-	int clevel = pkg_object_int(pkg_config_get("COMPRESSION_LEVEL"));
-	if (clevel == -1)
-		clevel = 19;
-	char clevel_buf[16];
-	snprintf(clevel_buf, sizeof(clevel_buf), "%d", clevel);
-	archive_write_set_filter_option(aw, NULL, "compression-level", clevel_buf);
-	outfd = openat(repo->dfd, "files",
-	    O_CREAT|O_TRUNC|O_WRONLY, 0644);
+	outfd = openat(repo->dfd, "files", O_CREAT|O_TRUNC|O_WRONLY, 0644);
 	if (outfd == -1) {
-		archive_write_free(aw);
-		close(fd);
-		return (EPKG_FATAL);
+		rc = EPKG_FATAL;
+		goto cleanup;
 	}
-	if (archive_write_open_fd(aw, outfd) != ARCHIVE_OK) {
-		archive_write_free(aw);
-		close(outfd);
-		close(fd);
-		return (EPKG_FATAL);
-	}
-	struct archive_entry *ae = archive_entry_new();
-	archive_entry_set_pathname(ae, "files");
-	archive_entry_set_size(ae, prc.filesite_len);
-	archive_entry_set_filetype(ae, AE_IFREG);
-	archive_write_header(aw, ae);
-	archive_entry_free(ae);
 
-	size_t total = prc.filesite_len;
-	size_t offset = 0;
-	char buf[65536];
-	ssize_t n;
-	int r;
-	for (;;) {
-		n = read(fd, buf, sizeof(buf));
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			break;
-		}
-		if (n == 0)
-			break;
-		offset += (size_t)n;
-		if (offset >= 1024 * 1024 || offset >= total)
-			pkg_emit_progress_tick(offset, total);
-		if ((r = archive_write_data(aw, buf, n)) < 0) {
-			if (r != ARCHIVE_EOF) {
-				pkg_emit_error("%s %d", archive_error_string(aw), r);
-				rc = EPKG_FATAL;
-			}
-			break;
-		}
+	if (prc.filesite_db_fd != -1)
+		rc = pkg_repo_store_fd(prc.filesite_db_fd, outfd);
+	else {
+		pkg_emit_progress_start("Compressing files");
+		(void)lseek(prc.filesite_fd, 0, SEEK_SET);
+		rc = pkg_repo_compress_fd(prc.filesite_fd, outfd,
+		    prc.filesite_len, true);
 	}
-	if (rc == EPKG_OK)
-		pkg_emit_progress_tick(total, total);
-
-	archive_write_close(aw);
-	archive_write_free(aw);
 	close(outfd);
-	close(fd);
+
+	if (rc != EPKG_OK)
+		(void)unlinkat(repo->dfd, "files", 0);
+
+cleanup:
+	if (prc.filesite_db_fd != -1)
+		close(prc.filesite_db_fd);
+	if (prc.filesite_fd != -1)
+		close(prc.filesite_fd);
 
 	return (rc);
 }
@@ -1198,7 +1383,7 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	 */
 
 	if ((rc = pkg_repo_archive_extract_archive(fd, "meta", repo,
-	    metafd, &sc)) != EPKG_OK) {
+	    metafd, &sc, false, NULL)) != EPKG_OK) {
 		close(metafd);
 		unlinkat(repo->dfd, "meta", 0);
 		close (fd);

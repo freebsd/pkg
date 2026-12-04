@@ -2,6 +2,7 @@ include @builddir@/mk/defs.mk
 
 TESTS=	\
 	checksum \
+	filesdb \
 	deps_formula \
 	merge \
 	packing \
@@ -135,6 +136,7 @@ lua_OBJS=	lib/lua.o
 merge_OBJS=	lib/merge.o
 plist_OBJS=	lib/plist.o
 checksum_OBJS=	lib/checksum.o
+filesdb_OBJS=	lib/filesdb.o
 pkg_printf_OBJS=	lib/pkg_printf_test.o \
 			lib/pkg_printf.o
 deps_formula_OBJS=	lib/deps_formula.o
@@ -170,6 +172,7 @@ SRCS=	\
 	$(plist_OBJS:.o=.c) \
 	$(lua_OBJS:.o=.c) \
 	$(checksum_OBJS:.o=.c) \
+	$(filesdb_OBJS:.o=.c) \
 	$(pkg_printf_OBJS:.o=.c) \
 	$(deps_formula_OBJS:.o=.c) \
 	$(pkg_add_dir_to_del_OBJS:.o=.c) \
