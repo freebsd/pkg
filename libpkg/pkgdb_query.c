@@ -186,32 +186,6 @@ pkgdb_query(struct pkgdb *db, const char *pattern, match_t match)
 	return pkgdb_query_cond(db, NULL, pattern, match);
 }
 
-bool
-pkgdb_file_exists(struct pkgdb *db, const char *path)
-{
-	sqlite3_stmt	*stmt;
-	const char	sql[] = "SELECT path FROM files WHERE path = ?1;";
-	bool	ret = false;
-
-	assert(db != NULL);
-
-	if (path == NULL)
-		return (false);
-
-	if ((stmt = prepare_sql(db->sqlite, sql)) == NULL)
-		return (ret);
-
-	sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT);
-	pkgdb_debug(4, stmt);
-
-	if (sqlite3_step(stmt) != SQLITE_DONE) {
-		ret = true;
-	}
-
-	sqlite3_finalize(stmt);
-	return (ret);
-}
-
 struct pkgdb_it *
 pkgdb_query_which(struct pkgdb *db, const char *path, bool glob)
 {

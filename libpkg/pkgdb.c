@@ -1597,6 +1597,7 @@ typedef enum _sql_prstmt_index {
 	DEPS,
 	FILES,
 	FILES_REPLACE,
+	FILES_EXISTS,
 	DIRS1,
 	DIRS2,
 	CATEGORY1,
@@ -1663,6 +1664,10 @@ static sql_prstmt sql_prepared_statements[PRSTMT_LAST] = {
 		"INSERT INTO files (path, sha256, uname, gname, "
 		"perm, fflags, symlink_target, mtime, package_id) "
 		"VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+	},
+	[FILES_EXISTS] = {
+		NULL,
+		"SELECT 1 FROM files WHERE path = ?1;",
 	},
 	[FILES_REPLACE] = {
 		NULL,
@@ -1876,6 +1881,40 @@ prstmt_initialize(struct pkgdb *db)
 	}
 
 	return (EPKG_OK);
+}
+
+/*
+ * Tell whether a path is known to the local database.  Called once per file
+ * installed: the statement is prepared once per connection, not per call.
+ */
+bool
+pkgdb_file_exists(struct pkgdb *db, const char *path)
+{
+	sqlite3_stmt *stmt;
+	bool ret = false;
+
+	assert(db != NULL);
+
+	if (path == NULL)
+		return (false);
+
+	if (!db->prstmt_initialized && prstmt_initialize(db) != EPKG_OK)
+		return (false);
+
+	stmt = STMT(FILES_EXISTS);
+	if (stmt == NULL)
+		return (false);
+
+	sqlite3_reset(stmt);
+	sqlite3_clear_bindings(stmt);
+	sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT);
+	pkgdb_debug(4, stmt);
+
+	if (sqlite3_step(stmt) == SQLITE_ROW)
+		ret = true;
+	sqlite3_reset(stmt);
+
+	return (ret);
 }
 
 static int
