@@ -8,6 +8,10 @@ tests_init \
 	pubkey_mldsa \
 	pubkey_mldsa_badkey \
 	pubkey_mldsa_wrongparam \
+	pubkey_slhdsa \
+	pubkey_slhdsa_badkey \
+	pubkey_slhdsa_otherparam \
+	pubkey_slhdsa_wrongtype \
 	pubkey_rsa \
 	pubkey_legacy
 
@@ -139,7 +143,7 @@ mldsa_setup() {
 		pkg create -M test.ucl -o fakerepo
 }
 
-mldsa_repo_conf() {
+pubkey_repo_conf() {
 	cat >> repo.conf << EOF
 local: {
 	url: file:///${TMPDIR}/fakerepo
@@ -154,7 +158,7 @@ pubkey_mldsa_body() {
 	mldsa_setup
 	atf_check -o ignore -e ignore \
 		pkg repo fakerepo mldsa:repo.key
-	mldsa_repo_conf repo.pub
+	pubkey_repo_conf repo.pub
 
 	atf_check \
 		-o ignore \
@@ -173,7 +177,7 @@ pubkey_mldsa_badkey_body() {
 		pkg key --create -t mldsa other.key
 	atf_check -o ignore -e ignore \
 		pkg repo fakerepo mldsa:repo.key
-	mldsa_repo_conf other.pub
+	pubkey_repo_conf other.pub
 
 	# pkg update does not fail on a bad signature, it drops the catalogue.
 	atf_check \
@@ -201,4 +205,106 @@ pubkey_mldsa_wrongparam_body() {
 
 	atf_check -s not-exit:0 -o ignore -e match:"signing failed" \
 		pkg repo fakerepo mldsa:repo65.key
+}
+
+slhdsa_setup() {
+	atf_require_signer slhdsa
+
+	atf_check -o save:repo.pub -e ignore \
+		pkg key --create -t slhdsa repo.key
+	mkdir fakerepo
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 /
+
+	atf_check -o ignore -e ignore \
+		pkg create -M test.ucl -o fakerepo
+}
+
+# Fail unless the catalogue signed with the key in $1 was accepted.
+slhdsa_check_loaded() {
+	pubkey_repo_conf "$1"
+
+	atf_check \
+		-o ignore \
+		pkg -o REPOS_DIR="${TMPDIR}" \
+		-o ${PKG_CACHEDIR}="${TMPDIR}" update
+
+	atf_check -o inline:"1\n" \
+		pkg -o REPOS_DIR="${TMPDIR}" \
+		-o ${PKG_CACHEDIR}="${TMPDIR}" rquery -U %v test
+}
+
+pubkey_slhdsa_body() {
+	slhdsa_setup
+	atf_check -o ignore -e ignore \
+		pkg repo fakerepo slhdsa:repo.key
+	slhdsa_check_loaded repo.pub
+}
+
+# A repository signed with one SLH-DSA key must not verify against another.
+pubkey_slhdsa_badkey_body() {
+	slhdsa_setup
+	atf_check -o save:other.pub -e ignore \
+		pkg key --create -t slhdsa other.key
+	atf_check -o ignore -e ignore \
+		pkg repo fakerepo slhdsa:repo.key
+	pubkey_repo_conf other.pub
+
+	# pkg update does not fail on a bad signature, it drops the catalogue.
+	atf_check \
+		-o ignore \
+		-e match:"Invalid signature" \
+		pkg -o REPOS_DIR="${TMPDIR}" \
+		-o ${PKG_CACHEDIR}="${TMPDIR}" update
+
+	atf_check -s not-exit:0 -o empty -e ignore \
+		pkg -o REPOS_DIR="${TMPDIR}" \
+		-o ${PKG_CACHEDIR}="${TMPDIR}" rquery -U %v test
+}
+
+# The parameter set comes from the key: keys of a parameter set other than the
+# one pkg key --create generates must keep signing and verifying.
+pubkey_slhdsa_otherparam_head() {
+	atf_set "require.progs" "openssl"
+}
+pubkey_slhdsa_otherparam_body() {
+	slhdsa_setup
+	if ! openssl list -signature-algorithms 2>/dev/null | \
+	    grep -q SLH-DSA-SHAKE-128f; then
+		atf_skip "openssl does not support SLH-DSA-SHAKE-128f"
+	fi
+	atf_check openssl genpkey -algorithm SLH-DSA-SHAKE-128f \
+	    -out shake.key -outpubkey shake.pub
+
+	atf_check -o ignore -e ignore \
+		pkg repo fakerepo slhdsa:shake.key
+	slhdsa_check_loaded shake.pub
+}
+
+# The slhdsa signer refuses keys that are not SLH-DSA keys.
+pubkey_slhdsa_wrongtype_head() {
+	atf_set "require.progs" "openssl"
+}
+pubkey_slhdsa_wrongtype_body() {
+	slhdsa_setup
+	if ! openssl list -signature-algorithms 2>/dev/null | \
+	    grep -q ML-DSA-87; then
+		atf_skip "openssl does not support ML-DSA-87"
+	fi
+	atf_check openssl genpkey -algorithm ML-DSA-87 -out mldsa.key \
+	    -outpubkey mldsa.pub
+
+	atf_check -s not-exit:0 -o ignore -e match:"not an SLH-DSA key" \
+		pkg repo fakerepo slhdsa:mldsa.key
+
+	# Nor does it verify an slhdsa signature against a trusted key of
+	# another type.
+	atf_check -o ignore -e ignore \
+		pkg repo fakerepo slhdsa:repo.key
+	pubkey_repo_conf mldsa.pub
+	atf_check \
+		-o ignore \
+		-e match:"not an SLH-DSA public key" \
+		pkg -o REPOS_DIR="${TMPDIR}" \
+		-o ${PKG_CACHEDIR}="${TMPDIR}" update
 }

@@ -460,7 +460,7 @@ _pkg_args() {
 				'--create[create named key]' \
 				'--public[write public key to stdout]' \
 				'--sign[sign data from stdin with named keyfile]' \
-				'-t+[specify type of signer]:type [rsa]:(rsa ecc ecdsa eddsa mldsa)' \
+				'-t+[specify type of signer]:type [rsa]:(rsa ecc ecdsa eddsa mldsa slhdsa)' \
 				':keyfile:_files'
 
 			;;
@@ -531,7 +531,7 @@ _pkg_args() {
 				'(-s --symlink)'{-s,--symlink}'[create a symlink between the hashed and regular filename]' \
 				'(-c --sign-cmd)'{-c+,--sign-cmd=}'[specify command to sign repository]:command:_cmdstring' \
 				'(-k --sign-key)'{-k+,--sign-key=}'[specify signing key]:keyfile:_files' \
-				'(-t --sign-type)'{-t+,--sign-type=}'[specify signing key type]:type:(rsa ecdsa eddsa mldsa)' \
+				'(-t --sign-type)'{-t+,--sign-type=}'[specify signing key type]:type:(rsa ecdsa eddsa mldsa slhdsa)' \
 				':repository path:_files -/' \
 				':RSA key: _alternative "files\:RSA key\:_files" "commands\:commands\:_cmdstring"'
 			return
