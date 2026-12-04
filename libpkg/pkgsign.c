@@ -43,6 +43,7 @@ extern const struct pkgsign_ops	pkgsign_ecc;
 
 #if OPENSSL_VERSION_NUMBER >= 0x30500000L
 extern const struct pkgsign_ops	pkgsign_mldsa;
+extern const struct pkgsign_ops	pkgsign_slhdsa;
 #endif
 
 static hash_t *pkgsign_verifiers;
@@ -78,6 +79,10 @@ static struct pkgsign_impl {
 	{
 		.pi_name = "mldsa",
 		.pi_ops = &pkgsign_mldsa,
+	},
+	{
+		.pi_name = "slhdsa",
+		.pi_ops = &pkgsign_slhdsa,
 	},
 #endif
 };

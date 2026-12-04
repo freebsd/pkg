@@ -11,6 +11,7 @@ SRCS=	backup_lib.c \
 	pkgsign_ecc.c \
 	pkgsign_mldsa.c \
 	pkgsign_ossl.c \
+	pkgsign_slhdsa.c \
 	clean_cache.c \
 	metalog.c \
 	pkg_checksum.c \
