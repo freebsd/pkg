@@ -226,6 +226,17 @@ pkg_repo_binary_group_it_reset(struct pkg_repo_it *it)
  * The realpath is stored in pkg->rwhich_path so the caller can display it.
  */
 
+/*
+ * The columns needed to build a package out of the repository database.
+ * The package is filled from the column names, so every query building one
+ * has to select the same set: keep them in a single place.
+ */
+#define PKG_SQL_COLUMNS \
+	"p.id, p.origin, p.name, p.version, p.comment, p.name AS uniqueid, " \
+	"p.prefix, p.desc, p.arch, p.maintainer, p.www, " \
+	"p.licenselogic, p.flatsize, p.pkgsize, " \
+	"p.cksum, p.manifestdigest, p.path AS repopath, p.vital"
+
 static void
 populate_pkg_from_stmt(sqlite3_stmt *stmt, struct pkg *pkg)
 {
@@ -394,19 +405,13 @@ pkg_repo_binary_query(struct pkg_repo *repo, const char *cond, const char *patte
 	char *sql = NULL;
 	const char	*comp = NULL;
 	const char basesql_quick[] = ""
-		"SELECT DISTINCT(p.id), origin, p.name, p.name as uniqueid, version, comment, "
-		"prefix, desc, arch, maintainer, www, "
-		"licenselogic, flatsize, pkgsize, "
-		"cksum, manifestdigest, path AS repopath, p.vital, '%s' AS dbname "
+		"SELECT DISTINCT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 		"FROM packages  as p "
 		" %s "
 		"%s%s%s "
 		"ORDER BY p.name;";
 	const char basesql[] = ""
-		"SELECT DISTINCT(p.id), origin, p.name, p.name as uniqueid, version, comment, "
-		"prefix, desc, arch, maintainer, www, "
-		"licenselogic, flatsize, pkgsize, "
-		"cksum, manifestdigest, path AS repopath, p.vital, '%s' AS dbname "
+		"SELECT DISTINCT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 		"FROM packages  as p "
 		"LEFT JOIN pkg_categories ON p.id = pkg_categories.package_id "
 		"LEFT JOIN categories ON categories.id = pkg_categories.category_id "
@@ -471,11 +476,7 @@ pkg_repo_binary_shlib_provide(struct pkg_repo *repo, const char *require)
 	sqlite3 *sqlite = PRIV_GET(repo);
 	char *sql = NULL;
 	const char	 basesql[] = ""
-			"SELECT p.id, p.origin, p.name, p.version, p.comment, "
-			"p.name as uniqueid, "
-			"p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-			"p.licenselogic, p.flatsize, p.pkgsize, "
-			"p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+			"SELECT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 			"FROM packages AS p INNER JOIN pkg_shlibs_provided AS ps ON "
 			"p.id = ps.package_id "
 			"WHERE ps.shlib_id IN (SELECT id FROM shlibs WHERE "
@@ -501,11 +502,7 @@ pkg_repo_binary_provide(struct pkg_repo *repo, const char *require)
 	sqlite3 *sqlite = PRIV_GET(repo);
 	char *sql = NULL;
 	const char	 basesql[] = ""
-			"SELECT p.id, p.origin, p.name, p.version, p.comment, "
-			"p.name as uniqueid, "
-			"p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-			"p.licenselogic, p.flatsize, p.pkgsize, "
-			"p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+			"SELECT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 			"FROM packages AS p INNER JOIN pkg_provides AS ps ON "
 			"p.id = ps.package_id "
 			"WHERE ps.provide_id IN (SELECT id from provides WHERE "
@@ -531,11 +528,7 @@ pkg_repo_binary_shlib_require(struct pkg_repo *repo, const char *provide)
 	sqlite3 *sqlite = PRIV_GET(repo);
 	char *sql = NULL;
 	const char	 basesql[] = ""
-			"SELECT p.id, p.origin, p.name, p.version, p.comment, "
-			"p.name as uniqueid, "
-			"p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-			"p.licenselogic, p.flatsize, p.pkgsize, "
-			"p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+			"SELECT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 			"FROM packages AS p INNER JOIN pkg_shlibs_required AS ps ON "
 			"p.id = ps.package_id "
 			"WHERE ps.shlib_id = (SELECT id FROM shlibs WHERE name=?1);";
@@ -561,11 +554,7 @@ pkg_repo_binary_require(struct pkg_repo *repo, const char *provide)
 	sqlite3 *sqlite = PRIV_GET(repo);
 	char *sql = NULL;
 	const char	 basesql[] = ""
-			"SELECT p.id, p.origin, p.name, p.version, p.comment, "
-			"p.name as uniqueid, "
-			"p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-			"p.licenselogic, p.flatsize, p.pkgsize, "
-			"p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+			"SELECT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 			"FROM packages AS p INNER JOIN pkg_requires AS ps ON "
 			"p.id = ps.package_id "
 			"WHERE ps.require_id = (SELECT id FROM requires WHERE require=?1);";
@@ -801,11 +790,7 @@ pkg_repo_binary_which_stmt(struct pkg_repo *repo, idvec_t *ids,
 	}
 
 	sb_printf(&sqlstr,
-	    "SELECT p.id, p.origin, p.name, p.version, p.comment, "
-	    "p.name as uniqueid, "
-	    "p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-	    "p.licenselogic, p.flatsize, p.pkgsize, "
-	    "p.cksum, p.manifestdigest, p.path AS repopath, '%s' AS dbname "
+	    "SELECT " PKG_SQL_COLUMNS ", '%s' AS dbname "
 	    "FROM packages AS p WHERE p.id IN (", repo->name);
 	for (size_t i = 0; i < ids->len; i++) {
 		if (i > 0)
@@ -1341,11 +1326,7 @@ pkg_repo_binary_file_which_glob_new(struct pkg_repo *repo)
 	fglob->last_pkgid = -1;
 
 	const char *sql =
-		"SELECT p.id, p.origin, p.name, p.version, p.comment, "
-		"p.name as uniqueid, "
-		"p.prefix, p.desc, p.arch, p.maintainer, p.www, "
-		"p.licenselogic, p.flatsize, p.pkgsize, "
-		"p.cksum, p.manifestdigest, p.path AS repopath, ? AS dbname "
+		"SELECT " PKG_SQL_COLUMNS ", ? AS dbname "
 		"FROM packages AS p WHERE p.id = ?;";
 
 	fglob->pkg_stmt = prepare_sql(fglob->sqlite, sql);
