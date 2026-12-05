@@ -36,7 +36,8 @@ tests_init \
 	hold_back_force \
 	removal_automatic \
 	multiple_versions \
-	fetch_only
+	fetch_only \
+	vital_no_reinstall
 
 # bar-1.0 owns ${TMPDIR}/file1 and is installed, either explicitly or, when no
 # is passed as first argument, as an automatic package.  The repository then
@@ -1549,4 +1550,37 @@ EOF
 		    -o PKG_CACHEDIR=\"${TMPDIR}\" install -F new"
 
 	atf_check -s exit:1 pkg info -e new
+}
+
+vital_no_reinstall_body()
+{
+	# The repository copy of a package was read without its vital flag, so a
+	# vital package installed from another build looked like it was losing
+	# the flag and was reinstalled for nothing.
+	mkdir repo
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkgf vtest_repo vtest vtest/ports 1.0 "${TMPDIR}"
+	echo 'vital: true' >> vtest_repo.ucl
+	atf_check -o ignore pkg create -M vtest_repo.ucl -o ./repo
+	atf_check -o ignore pkg repo ./repo
+
+	# What is installed is another build of the same name and version, so
+	# the two are compared, and both of them are vital
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkgf vtest_local vtest vtest/other 1.0 "${TMPDIR}"
+	echo 'vital: true' >> vtest_local.ucl
+	atf_check -o ignore pkg register -M vtest_local.ucl
+
+	mkdir reposconf
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR}/repo,
+	enabled: true
+}
+EOF
+
+	atf_check \
+		-o not-match:"REINSTALL" \
+		-o match:"up to date" \
+		-s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" upgrade -ny
 }
