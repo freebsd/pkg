@@ -14,7 +14,8 @@ tests_init \
 	rwhich_shared_dirs \
 	rwhich_glob_realpath \
 	rwhich_no_filelist \
-	rwhich_packed_format
+	rwhich_packed_format \
+	rwhich_fileless_repo
 
 rwhich_basic_body() {
 	mkdir -p usr/local/bin usr/local/lib
@@ -458,6 +459,34 @@ EOF
 	atf_check \
 		-o match:"is provided by package test-1" \
 		-s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
+}
+
+rwhich_fileless_repo_body() {
+	# A repository whose packages install no file has no listing at all: it
+	# must still be created with --list-files, and rwhich must not fail on
+	# it.
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	atf_check -s exit:0 pkg create -M test.ucl
+	atf_check -o ignore -s exit:0 pkg repo -l .
+	atf_check -s exit:0 test -f packagesite.pkg
+
+	mkdir reposconf
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true
+}
+EOF
+
+	atf_check -o ignore -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+
+	atf_check \
+		-o match:"was not found in the repository catalogue" \
+		-s exit:1 \
 		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
 		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
 }

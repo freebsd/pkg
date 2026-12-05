@@ -708,7 +708,13 @@ pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 	    prc->meta->filesite_archive);
 	snprintf(member, sizeof(member), "%s.db", prc->meta->filesite);
 
+	/*
+	 * The listing is not written at all when no package installs any
+	 * file: there is nothing to ship in that case.
+	 */
 	if (stat(list, &st) == -1) {
+		if (errno == ENOENT)
+			return (EPKG_OK);
 		pkg_emit_errno("stat", list);
 		return (EPKG_FATAL);
 	}

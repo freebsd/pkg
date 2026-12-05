@@ -37,6 +37,24 @@ static const char listing[] = ""
 	"\n";
 
 static int
+raw_file(const char *content, size_t len)
+{
+	FILE *f;
+	int fd;
+
+	f = tmpfile();
+	if (f == NULL)
+		return (-1);
+	fwrite(content, 1, len, f);
+	fflush(f);
+	rewind(f);
+	fd = dup(fileno(f));
+	fclose(f);
+
+	return (fd);
+}
+
+static int
 pack(const char *content, size_t len, int *outfd)
 {
 	FILE *f;
@@ -142,18 +160,41 @@ ATF_TC_BODY(not_a_filesdb, tc)
 {
 	int fd;
 
-	ATF_REQUIRE(pack("not a listing\n", 15, &fd) == 0);
+	fd = raw_file("not a listing\n", 15);
+	ATF_REQUIRE(fd >= 0);
 	ATF_REQUIRE(pkg_filesdb_open(fd) == NULL);
 	close(fd);
 }
 
 
 
+ATF_TC_WITHOUT_HEAD(empty_listing);
+ATF_TC_BODY(empty_listing, tc)
+{
+	struct pkg_filesdb *fdb;
+	const char **names, **versions;
+	size_t count = 0;
+	int fd;
+
+	ATF_REQUIRE(pack("", 0, &fd) == 0);
+	fdb = pkg_filesdb_open(fd);
+	ATF_REQUIRE(fdb != NULL);
+
+	ATF_REQUIRE_EQ(pkg_filesdb_lookup(fdb, "/usr/local/bin/x", &names,
+	    &versions), 0);
+	pkg_filesdb_foreach(fdb, count_cb, &count);
+	ATF_REQUIRE_EQ(count, 0);
+
+	pkg_filesdb_free(fdb);
+	close(fd);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, lookup);
 	ATF_TP_ADD_TC(tp, foreach);
 	ATF_TP_ADD_TC(tp, not_a_filesdb);
+	ATF_TP_ADD_TC(tp, empty_listing);
 
 	return (atf_no_error());
 }

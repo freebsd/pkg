@@ -77,6 +77,14 @@ fdb_write_block(int outfd, const char *buf, size_t len, off_t *off,
 	if (start == -1)
 		return (EPKG_FATAL);
 
+	/* An empty block is stored as nothing at all: an empty zstd frame is
+	 * not readable as a raw archive. */
+	if (len == 0) {
+		*off = start;
+		*lenout = 0;
+		return (EPKG_OK);
+	}
+
 	aw = archive_write_new();
 	if (aw == NULL)
 		return (EPKG_FATAL);
@@ -128,8 +136,11 @@ fdb_read_block(int fd, off_t off, size_t len, size_t *outlen)
 	size_t alloc = 0, used = 0;
 	ssize_t n;
 
-	if (len == 0)
-		return (NULL);
+	if (len == 0) {
+		if (outlen != NULL)
+			*outlen = 0;
+		return (xstrdup(""));
+	}
 	comp = xmalloc(len);
 	if (pread(fd, comp, len, off) != (ssize_t)len) {
 		free(comp);
@@ -142,8 +153,22 @@ fdb_read_block(int fd, off_t off, size_t len, size_t *outlen)
 	}
 	archive_read_support_filter_all(a);
 	archive_read_support_format_raw(a);
-	if (archive_read_open_memory(a, comp, len) != ARCHIVE_OK ||
-	    archive_read_next_header(a, &ae) != ARCHIVE_OK) {
+	if (archive_read_open_memory(a, comp, len) != ARCHIVE_OK) {
+		archive_read_free(a);
+		free(comp);
+		return (NULL);
+	}
+	/* A block holding nothing is a valid, empty, block */
+	n = archive_read_next_header(a, &ae);
+	if (n == ARCHIVE_EOF) {
+		archive_read_close(a);
+		archive_read_free(a);
+		free(comp);
+		if (outlen != NULL)
+			*outlen = 0;
+		return (xstrdup(""));
+	}
+	if (n != ARCHIVE_OK) {
 		archive_read_free(a);
 		free(comp);
 		return (NULL);
@@ -354,8 +379,10 @@ pkg_filesdb_pack(int list_fd, int out_fd)
 
 	/* The directories of the listing are sorted: sorting by (directory,
 	 * basename) gives the paths in order. */
-	fdb_sort_arena = &arena;
-	qsort(ents.d, ents.len, sizeof(struct fdb_ent), fdb_ent_cmp);
+	if (ents.len > 1) {
+		fdb_sort_arena = &arena;
+		qsort(ents.d, ents.len, sizeof(struct fdb_ent), fdb_ent_cmp);
+	}
 
 	/* Header, patched with the real offsets once everything is written. */
 	hlen = snprintf(header, sizeof(header), FDB_HEADER_FMT, FILESDB_VERSION,
@@ -519,7 +546,7 @@ pkg_filesdb_open(int fd)
 	fdb = xcalloc(1, sizeof(*fdb));
 	fdb->fd = fd;
 
-	if (!fdb_read_header(fd, fdb) || fdb->pkgtable_len == 0 ||
+	if (!fdb_read_header(fd, fdb) || fdb->pkgtable_off == 0 ||
 	    fdb->index_off == 0)
 		goto fail;
 
@@ -543,6 +570,9 @@ pkg_filesdb_open(int fd)
 	}
 	free(block);
 
+	if (fdb->nblocks == 0)
+		return (fdb);
+
 	block = fdb_read_block(fd, fdb->index_off,
 	    (size_t)(lseek(fd, 0, SEEK_END) - fdb->index_off), &blen);
 	if (block == NULL)
@@ -564,7 +594,7 @@ pkg_filesdb_open(int fd)
 	free(block);
 	(void)i;
 
-	if (fdb->blocks.len == 0)
+	if (fdb->blocks.len == 0 && fdb->nblocks != 0)
 		goto fail;
 
 	return (fdb);
