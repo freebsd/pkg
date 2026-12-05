@@ -1872,11 +1872,11 @@ format_short_checksum(sb_t *buf, const void *data, struct percent_esc *p)
 	char	 csum[PKG_FILE_CKSUM_CHARS + 1];
 	int slen;
 
-	if (pkg->sum != NULL)
+	if (pkg->sum != NULL) {
 		slen = MIN(PKG_FILE_CKSUM_CHARS, strlen(pkg->sum));
-	else
+		memcpy(csum, pkg->sum, slen);
+	} else
 		slen = 0;
-	memcpy(csum, pkg->sum, slen);
 	csum[slen] = '\0';
 
 	return (string_val(buf, csum, p));
@@ -2945,7 +2945,13 @@ pkg_vsnprintf(char * restrict str, size_t size, const char * restrict format,
 	sb_t buf = sb_init();
 	int count = -1;
 
-	if (pkg_sb_vprintf(&buf, format, ap) > 0)
+	/*
+	 * pkg_sb_vprintf() returns the number of characters it added, which
+	 * is 0 for an empty output: that is not an error, the destination
+	 * must be set to the empty string like snprintf(3) does.  Only a
+	 * negative value means a failure.
+	 */
+	if (pkg_sb_vprintf(&buf, format, ap) >= 0)
 		count = snprintf(str, size, "%s", buf.d);
 	sb_fini(&buf);
 

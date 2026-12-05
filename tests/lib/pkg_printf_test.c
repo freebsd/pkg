@@ -2307,6 +2307,28 @@ ATF_TC_BODY(asprintf_empty_output, tc)
 
 
 
+
+ATF_TC(short_checksum_missing);
+ATF_TC_HEAD(short_checksum_missing, tc)
+{
+	atf_tc_set_md_var(tc, "descr",
+	    "A package without a checksum is printed as an empty string");
+}
+ATF_TC_BODY(short_checksum_missing, tc)
+{
+	struct pkg *p = NULL;
+	char buf[64];
+
+	/* This is the state a package is left in when its file could not be
+	 * read while a repository is created */
+	ATF_REQUIRE_EQ(EPKG_OK, pkg_new(&p, PKG_FILE));
+
+	ATF_REQUIRE_EQ(0, pkg_snprintf(buf, sizeof(buf), "%z", p));
+	ATF_REQUIRE_STREQ(buf, "");
+
+	pkg_free(p);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	/* Output routines */
@@ -2318,6 +2340,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, mode_val);
 	ATF_TP_ADD_TC(tp, liclog_val);
 	ATF_TP_ADD_TC(tp, list_count);
+	ATF_TP_ADD_TC(tp, short_checksum_missing);
 	ATF_TP_ADD_TC(tp, asprintf_empty_output);
 
 	/* Format string parsing routines */

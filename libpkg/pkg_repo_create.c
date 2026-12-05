@@ -335,8 +335,22 @@ pkg_create_repo_thread(void *arg)
 		if (pkg_open(&pkg, path, flags) == EPKG_OK) {
 			struct stat st;
 
-			pkg->sum = pkg_checksum_generate_file(path, PKG_HASH_TYPE_BLAKE2_BASE32);
-			stat(path, &st);
+			pkg->sum = pkg_checksum_generate_file(path,
+			    PKG_HASH_TYPE_BLAKE2_BASE32);
+			if (pkg->sum == NULL || stat(path, &st) == -1) {
+				/*
+				 * The package could not be read, the catalogue
+				 * would describe it with a bogus checksum: give
+				 * up, and wake the main thread up before
+				 * bailing out.
+				 */
+				pthread_mutex_lock(&te->nlock);
+				te->failed = true;
+				te->ntask++;
+				pthread_cond_signal(&te->cond);
+				pthread_mutex_unlock(&te->nlock);
+				goto cleanup;
+			}
 			pkg->pkgsize = st.st_size;
 			if (te->meta->hash) {
 				ret = hash_file(te->meta, pkg, path);
