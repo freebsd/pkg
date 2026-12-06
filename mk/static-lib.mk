@@ -13,5 +13,3 @@ lib$(LIB)_pic.a: $(SHOBJS)
 	rm -f $@
 	$(AR) cr $@ $(SHOBJS)
 	$(RANLIB) $@
-
-distclean: clean

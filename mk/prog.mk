@@ -4,7 +4,7 @@ PROGNAME=	$(PROG)$(EXEEXT)
 
 CLEAN_FILES+=	$(PROGNAME) $(OBJS) $(DEPFILES)
 
-.PHONY: all install install-prog distclean
+.PHONY: all install install-prog
 
 all: $(PROGNAME)
 
@@ -16,5 +16,3 @@ install: install-prog
 install-prog: $(PROGNAME)
 	install -d -m 755 $(DESTDIR)$(bindir)
 	$(INSTALL_PROGRAM) -m 755 $(PROGNAME) $(DESTDIR)$(bindir)/
-
-distclean: clean
