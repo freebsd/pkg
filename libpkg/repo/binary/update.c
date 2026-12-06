@@ -642,8 +642,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	prc.mtime = *mtime;
 	prc.manifest_len = 0;
 	prc.data_fd = -1;
-	prc.filesite_fd = -1;
-	prc.filesite_db_fd = -1;
+	prc.filesdb_fd = -1;
 
 	rc = pkg_repo_fetch_data_fd(repo, &prc);
 	if (rc == EPKG_UPTODATE)
@@ -785,11 +784,11 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	"CREATE UNIQUE INDEX packages_digest ON packages(manifestdigest);"
 	 );
 
-	/* Fetch and save compressed filesite for rwhich queries */
+	/* Fetch and save the packed file listing for rwhich queries */
 	if (rc == EPKG_OK &&
 	    pkg_object_bool(pkg_config_get("PKG_RWHICH_DATABASE")) &&
 	    repo->rwhich_database)
-		pkg_repo_save_filesite(repo, orig_mtime);
+		pkg_repo_save_filelist(repo, orig_mtime);
 
 cleanup:
 

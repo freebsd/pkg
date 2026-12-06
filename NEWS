@@ -7,15 +7,9 @@ Changes from 2.9.0 to 2.9.99.1
   of the database instead of preparing one per file
 - upgrade: the integrity check of the plan no longer becomes quadratic with
   the number of files: it could take minutes on systems with large packages
-- repo: the file listing is shipped packed and indexed in the filesite
-  archive: the paths are stored sorted in blocks compressed independently,
-  with an index of the first path of each block, so rwhich decompresses a
-  single block instead of the whole listing, and answering a pattern only
-  decompresses the blocks holding the paths beginning with the literal part
-  of the pattern.  pkg update stores it as is instead of compressing it
-  again; clients and repositories which do not know about it keep working.
-  On a listing of 1.11M paths the packed form takes 4.1MB and answers a
-  lookup in 2.7ms, where the plain listing takes 3.2MB and 120ms
+- repo: the file listing is shipped packed and indexed in its own archive,
+  filesdb.pkg, so that rwhich decompresses one block instead of the whole
+  listing, and the plain listing is no longer shipped
 - fetch: always close the progress bar, even when the size of the transfer
   is not known in advance
 - info -d: list a shared library requirement once with the packages which

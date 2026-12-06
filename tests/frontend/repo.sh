@@ -217,7 +217,7 @@ EOF
 repo_filelist_data_body() {
 	# The data catalog (data.pkg) must not contain file lists or
 	# directories regardless of --list-files; -l only generates the
-	# separate file database (files.pkg).
+	# separate packed file listing (filesdb.pkg).
 	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
 	cat << EOF >> test.ucl
 files: {
@@ -232,15 +232,17 @@ EOF
 
 	atf_check -s exit:0 pkg create -M test.ucl
 
-	# With --list-files: data has no files/directories, but the file
-	# database does list the file.
+	# With --list-files: data has no files/directories, but the packed
+	# listing does list the file.
 	atf_check -o ignore -e empty -s exit:0 pkg repo -l .
 	atf_check -s exit:0 \
 		-o not-match:'"files":' \
 		-o not-match:'"directories":' \
 		sh -c 'bsdtar -xf data.pkg -O - data'
-	atf_check -s exit:0 -o match:'mybin' \
-		sh -c 'bsdtar -xf files.pkg -O - files'
+	atf_check -s exit:0 -o match:'files.db' \
+		sh -c 'bsdtar -tf filesdb.pkg'
+	atf_check -s exit:0 -o match:'PKGFDB1' \
+		sh -c 'bsdtar -xf filesdb.pkg -O - files.db | head -c 8'
 
 	# Without --list-files: data still has no files/directories.
 	atf_check -o ignore -e empty -s exit:0 pkg repo .

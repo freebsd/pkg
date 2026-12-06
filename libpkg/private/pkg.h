@@ -160,9 +160,7 @@ struct pkg_repo_content {
 	size_t manifest_len;
 	int data_fd;
 	time_t filemtime;
-	int filesite_fd;
-	size_t filesite_len;
-	int filesite_db_fd;
+	int filesdb_fd;
 };
 
 struct pkgsign_ctx;
@@ -487,8 +485,21 @@ struct pkg_repo_meta {
 	char *data_archive;
 	char *manifests;
 	char *manifests_archive;
+	/*
+	 * Name of the intermediate plain listing built while a repository is
+	 * created.  Up to pkg 2.9.4 that listing was also shipped, packed in
+	 * "<filesite_archive>.pkg" as a member named "<filesite>"; neither is
+	 * done any more, see filesdb below.
+	 */
 	char *filesite;
-	char *filesite_archive;
+	/*
+	 * Name of the packed listing, a member of the archive
+	 * "<filesdb_archive>.pkg".  Repositories built by pkg 2.9.4 and
+	 * before do not have it and have no file listing at all for the
+	 * clients which only know this form.
+	 */
+	char *filesdb;
+	char *filesdb_archive;
 	char *conflicts;
 	char *conflicts_archive;
 	char *fulldb;
@@ -755,8 +766,7 @@ int pkg_fetch_file_tmp_limit(struct pkg_repo *repo, const char *url, char *dest,
     time_t t, int *outfd, off_t max_size);
 int pkg_repo_fetch_remote_extract_fd(struct pkg_repo *repo, struct pkg_repo_content *);
 int pkg_repo_fetch_data_fd(struct pkg_repo *repo, struct pkg_repo_content *);
-int pkg_repo_save_filesite(struct pkg_repo *repo, time_t orig_mtime);
-int pkg_repo_compress_fd(int in_fd, int out_fd, int64_t len, bool progress);
+int pkg_repo_save_filelist(struct pkg_repo *repo, time_t orig_mtime);
 
 struct pkg_repo_meta *pkg_repo_meta_default(void);
 int pkg_repo_meta_load(const int fd, struct pkg_repo_meta **target);

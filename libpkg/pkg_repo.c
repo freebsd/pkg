@@ -948,33 +948,30 @@ pkg_repo_fetch_remote_extract_fd(struct pkg_repo *repo, struct pkg_repo_content 
  * are handled by the caller.
  */
 static int
-pkg_repo_fetch_filesite_db(struct pkg_repo *repo, int fd, int *out_fd)
+pkg_repo_fetch_filesdb(struct pkg_repo *repo, int fd, int *out_fd)
 {
-	char zstname[MAXPATHLEN];
+	struct stat st;
 	char tmp[MAXPATHLEN];
 	const char *tmpdir;
-	struct stat st;
 	hash_t *sc = NULL;
 	int zfd;
 	int ret;
 
-	snprintf(zstname, sizeof(zstname), "%s.db", repo->meta->filesite);
-
 	tmpdir = getenv("TMPDIR");
 	if (tmpdir == NULL)
 		tmpdir = "/tmp";
-	snprintf(tmp, sizeof(tmp), "%s/%s.XXXXXX", tmpdir, zstname);
+	snprintf(tmp, sizeof(tmp), "%s/%s.XXXXXX", tmpdir, repo->meta->filesdb);
 	zfd = mkstemp(tmp);
 	if (zfd == -1)
 		return (EPKG_FATAL);
 	unlink(tmp);
 
 	/*
-	 * The compressed listing is signed on its own, under the name of the
-	 * member it covers, so that it can be used without decompressing it.
+	 * The packed listing is signed on its own, under the name of the
+	 * member it covers, so that it can be used without unpacking it.
 	 */
-	if (pkg_repo_archive_extract_archive(fd, zstname, repo, zfd, &sc,
-	    true, "signature.db") != EPKG_OK)
+	if (pkg_repo_archive_extract_archive(fd, repo->meta->filesdb, repo,
+	    zfd, &sc, true, "signature.db") != EPKG_OK)
 		ret = EPKG_FATAL;
 	else if (fstat(zfd, &st) == -1 || st.st_size == 0)
 		ret = EPKG_FATAL;
@@ -983,7 +980,7 @@ pkg_repo_fetch_filesite_db(struct pkg_repo *repo, int fd, int *out_fd)
 	else if (sc == NULL)
 		ret = EPKG_FATAL;
 	else
-		ret = pkg_repo_signatures_verify(repo, sc, zfd, zstname,
+		ret = pkg_repo_signatures_verify(repo, sc, zfd, repo->meta->filesdb,
 		    "signature.db");
 	pkg_repo_signatures_free(sc);
 
@@ -998,156 +995,33 @@ pkg_repo_fetch_filesite_db(struct pkg_repo *repo, int fd, int *out_fd)
 }
 
 static int
-pkg_repo_fetch_filesite_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
+pkg_repo_fetch_filelist_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 {
 	int fd;
-	const char *tmpdir;
-	char tmp[MAXPATHLEN];
-	struct stat st;
 	int rc = EPKG_OK;
-	const char *name = repo->meta->filesite;
 
-	prc->filesite_fd = -1;
-	prc->filesite_db_fd = -1;
+	prc->filesdb_fd = -1;
 
-	/* Try to fetch filesite silently — it is optional */
-	fd = pkg_repo_fetch_remote_tmp(repo, name, "pkg", &prc->filemtime, &rc, true);
+	/* Try to fetch the file listing silently, it is optional */
+	fd = pkg_repo_fetch_remote_tmp(repo, repo->meta->filesdb_archive, "pkg",
+	    &prc->filemtime, &rc, true);
 	if (fd == -1) {
-		fd = pkg_repo_fetch_remote_tmp(repo, name,
+		fd = pkg_repo_fetch_remote_tmp(repo, repo->meta->filesdb_archive,
 		    packing_format_to_string(repo->meta->packing_format),
 		    &prc->mtime, &rc, true);
 		if (fd == -1)
 			return (EPKG_FATAL);
 	}
 
-	/* The listing shipped already compressed saves compressing it again */
-	if (pkg_repo_fetch_filesite_db(repo, fd,
-	    &prc->filesite_db_fd) == EPKG_OK) {
+	if (pkg_repo_fetch_filesdb(repo, fd, &prc->filesdb_fd) !=
+	    EPKG_OK) {
 		close(fd);
-		return (EPKG_OK);
-	}
-	prc->filesite_db_fd = -1;
-
-	tmpdir = getenv("TMPDIR");
-	if (tmpdir == NULL)
-		tmpdir = "/tmp";
-	snprintf(tmp, sizeof(tmp), "%s/%s.XXXXXX", tmpdir, name);
-	prc->filesite_fd = mkstemp(tmp);
-	if (prc->filesite_fd == -1) {
-		close(fd);
-		if (prc->filesite_db_fd != -1)
-			close(prc->filesite_db_fd);
-		prc->filesite_db_fd = -1;
+		prc->filesdb_fd = -1;
 		return (EPKG_FATAL);
 	}
-
-	unlink(tmp);
-	if (pkg_repo_archive_extract_check_archive(fd, name, repo,
-	    prc->filesite_fd) != EPKG_OK) {
-		close(prc->filesite_fd);
-		prc->filesite_fd = -1;
-		close(fd);
-		if (prc->filesite_db_fd != -1)
-			close(prc->filesite_db_fd);
-		prc->filesite_db_fd = -1;
-		return (EPKG_FATAL);
-	}
-
 	close(fd);
-	if (fstat(prc->filesite_fd, &st) == -1 || st.st_size == 0) {
-		close(prc->filesite_fd);
-		prc->filesite_fd = -1;
-		if (prc->filesite_db_fd != -1)
-			close(prc->filesite_db_fd);
-		prc->filesite_db_fd = -1;
-		return (EPKG_FATAL);
-	}
-
-	prc->filesite_len = (size_t)st.st_size;
-
-	/* pkgsign_verify leaves the fd at EOF, rewind for the caller */
-	if (lseek(prc->filesite_fd, 0, SEEK_SET) == -1) {
-		close(prc->filesite_fd);
-		prc->filesite_fd = -1;
-		return (EPKG_FATAL);
-	}
 
 	return (EPKG_OK);
-}
-
-/*
- * Write the content of in_fd, len bytes, to out_fd as a raw zstd stream.
- * That is the representation both the repositories and the clients keep
- * the file listing in.
- */
-int
-pkg_repo_compress_fd(int in_fd, int out_fd, int64_t len, bool progress)
-{
-	struct archive *aw;
-	struct archive_entry *ae;
-	char clevel_buf[16];
-	char buf[65536];
-	int64_t done = 0;
-	ssize_t n;
-	int clevel;
-	int rc = EPKG_OK;
-
-	aw = archive_write_new();
-	if (aw == NULL)
-		return (EPKG_FATAL);
-	archive_write_add_filter_zstd(aw);
-	archive_write_set_format_raw(aw);
-	clevel = pkg_object_int(pkg_config_get("COMPRESSION_LEVEL"));
-	if (clevel == -1)
-		clevel = 19;
-	snprintf(clevel_buf, sizeof(clevel_buf), "%d", clevel);
-	archive_write_set_filter_option(aw, NULL, "compression-level",
-	    clevel_buf);
-	if (archive_write_open_fd(aw, out_fd) != ARCHIVE_OK) {
-		pkg_emit_error("%s", archive_error_string(aw));
-		archive_write_free(aw);
-		return (EPKG_FATAL);
-	}
-	ae = archive_entry_new();
-	archive_entry_set_pathname(ae, "files");
-	archive_entry_set_size(ae, len > 0 ? len : 0);
-	archive_entry_set_filetype(ae, AE_IFREG);
-	if (archive_write_header(aw, ae) != ARCHIVE_OK) {
-		pkg_emit_error("%s", archive_error_string(aw));
-		archive_entry_free(ae);
-		archive_write_free(aw);
-		return (EPKG_FATAL);
-	}
-	archive_entry_free(ae);
-
-	for (;;) {
-		n = read(in_fd, buf, sizeof(buf));
-		if (n < 0) {
-			if (errno == EINTR)
-				continue;
-			pkg_emit_errno("read", "filesite");
-			rc = EPKG_FATAL;
-			break;
-		}
-		if (n == 0)
-			break;
-		done += n;
-		if (progress && len > 0 &&
-		    (done >= 1024 * 1024 || done >= len))
-			pkg_emit_progress_tick(done, len);
-		if (archive_write_data(aw, buf, n) < 0) {
-			pkg_emit_error("%s", archive_error_string(aw));
-			rc = EPKG_FATAL;
-			break;
-		}
-	}
-	if (rc == EPKG_OK && progress && len > 0)
-		pkg_emit_progress_tick(len, len);
-	if (archive_write_close(aw) != ARCHIVE_OK)
-		rc = EPKG_FATAL;
-	archive_write_free(aw);
-
-	return (rc);
 }
 
 static int
@@ -1181,24 +1055,27 @@ pkg_repo_store_fd(int in_fd, int out_fd)
 }
 
 /*
- * Fetch the filesite archive from the repo, verify its signature
+ * Fetch the archive holding the packed listing, verify its signature
  * (via sandbox), then store the compressed file listing as "files"
  * in the repo directory.  Repositories may ship the listing already
  * compressed, which saves the clients from compressing it again.
  */
 int
-pkg_repo_save_filesite(struct pkg_repo *repo, time_t orig_mtime)
+pkg_repo_save_filelist(struct pkg_repo *repo, time_t orig_mtime)
 {
 	struct pkg_repo_content prc = { 0 };
 	int outfd;
 	int rc;
 
 	prc.filemtime = orig_mtime;
-	prc.filesite_fd = -1;
-	prc.filesite_db_fd = -1;
+	prc.filesdb_fd = -1;
 
-	/* Fetch, verify the signature, extract the listing via the sandbox */
-	rc = pkg_repo_fetch_filesite_fd(repo, &prc);
+	/* A repository which has no packed listing is simply not asked */
+	if (repo->meta->filesdb == NULL || repo->meta->filesdb_archive == NULL)
+		return (EPKG_FATAL);
+
+	/* Fetch the packed listing, verify its signature, extract it */
+	rc = pkg_repo_fetch_filelist_fd(repo, &prc);
 	if (rc != EPKG_OK)
 		return (rc);
 
@@ -1207,30 +1084,21 @@ pkg_repo_save_filesite(struct pkg_repo *repo, time_t orig_mtime)
 		goto cleanup;
 	}
 
-	outfd = openat(repo->dfd, "files", O_CREAT|O_TRUNC|O_WRONLY, 0644);
+	outfd = openat(repo->dfd, "files.db", O_CREAT|O_TRUNC|O_WRONLY, 0644);
 	if (outfd == -1) {
 		rc = EPKG_FATAL;
 		goto cleanup;
 	}
 
-	if (prc.filesite_db_fd != -1)
-		rc = pkg_repo_store_fd(prc.filesite_db_fd, outfd);
-	else {
-		pkg_emit_progress_start("Compressing files");
-		(void)lseek(prc.filesite_fd, 0, SEEK_SET);
-		rc = pkg_repo_compress_fd(prc.filesite_fd, outfd,
-		    prc.filesite_len, true);
-	}
+	rc = pkg_repo_store_fd(prc.filesdb_fd, outfd);
 	close(outfd);
 
 	if (rc != EPKG_OK)
-		(void)unlinkat(repo->dfd, "files", 0);
+		(void)unlinkat(repo->dfd, "files.db", 0);
 
 cleanup:
-	if (prc.filesite_db_fd != -1)
-		close(prc.filesite_db_fd);
-	if (prc.filesite_fd != -1)
-		close(prc.filesite_fd);
+	if (prc.filesdb_fd != -1)
+		close(prc.filesdb_fd);
 
 	return (rc);
 }

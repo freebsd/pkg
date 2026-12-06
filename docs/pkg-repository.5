@@ -90,24 +90,28 @@ The base name of the compressed data archive
 .It Cm filesite
 The name of the uncompressed file listing
 .Pq default: Pa files .
-.It Cm filesite_archive
-The base name of the compressed file listing archive
-.Pq default: Pa files .
-The archive contains the listing under the name given by
-.Cm filesite ,
-and the same listing packed and indexed under that name followed by
-.Pa .db ,
-each of them signed on its own.
-The packed form stores the paths sorted, split over independently
-compressed blocks, with an index giving the first path of every block: a
-lookup is a binary search in the index followed by the decompression of a
-single block.
+.It Cm filesdb
+The name of the packed file listing, a member of the archive named by
+.Cm filesdb_archive
+.Pq default: Pa files.db .
+.It Cm filesdb_archive
+The base name of the archive holding the packed file listing
+.Pq default: Pa filesdb .
+That archive holds the listing, signed on its own: the paths are stored
+sorted, split over independently compressed blocks, with an index giving
+the first path of every block, so that a lookup is a binary search in the
+index followed by the decompression of a single block.
 See
 .Xr pkg-filesdb 5
 for the layout of that packed form.
-The compressed copy lets the clients store the listing without compressing
-it again; it is ignored by the clients and the repositories which do not
-know about it.
+.Pp
+Repositories built up to
+.Fx
+2.9.4 shipped instead a plain listing under the
+.Cm filesite
+and
+.Cm filesite_archive
+names; those are no longer read nor written.
 .It Cm maintainer
 Optional maintainer string.
 .It Cm source

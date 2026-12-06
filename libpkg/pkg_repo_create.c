@@ -690,7 +690,7 @@ pkg_repo_create_set_signkey(struct pkg_repo_create *prc, const char *signkey)
 }
 
 static int
-pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
+pkg_repo_pack_filelist(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 {
 	char list[MAXPATHLEN];
 	char db[MAXPATHLEN];
@@ -702,11 +702,10 @@ pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 	int ret = EPKG_OK;
 
 	snprintf(list, sizeof(list), "%s/%s", prc->outdir, prc->meta->filesite);
-	snprintf(db, sizeof(db), "%s/%s.db", prc->outdir,
-	    prc->meta->filesite);
+	snprintf(db, sizeof(db), "%s/%s", prc->outdir, prc->meta->filesdb);
 	snprintf(archive, sizeof(archive), "%s/%s", prc->outdir,
-	    prc->meta->filesite_archive);
-	snprintf(member, sizeof(member), "%s.db", prc->meta->filesite);
+	    prc->meta->filesdb_archive);
+	snprintf(member, sizeof(member), "%s", prc->meta->filesdb);
 
 	/*
 	 * The listing is not written at all when no package installs any
@@ -720,9 +719,8 @@ pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 	}
 
 	/*
-	 * Ship the listing packed and indexed as well, so that the clients
-	 * can look a path up without decompressing it.  The plain listing is
-	 * kept for the clients which do not know about the packed one.
+	 * Ship the listing packed and indexed: the clients look a path up
+	 * without having to unpack the whole listing.
 	 */
 	ffd = open(list, O_RDONLY);
 	if (ffd == -1)
@@ -746,19 +744,10 @@ pkg_repo_pack_filesite(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 		return (EPKG_FATAL);
 	}
 
-	if (prc->sign.key != NULL) {
-		ret = pack_sign(pack, sctx, list, "signature");
-		if (ret == EPKG_OK)
-			ret = pack_sign(pack, sctx, db, "signature.db");
-	} else if (prc->sign.cmd != NULL) {
-		ret = pack_command_sign(pack, sctx, list, prc->sign.cmd,
-		    prc->meta->filesite);
-		if (ret == EPKG_OK)
-			ret = pack_command_sign(pack, sctx, db, prc->sign.cmd,
-			    member);
-	}
-	packing_append_file_attr(pack, list, prc->meta->filesite, "root",
-	    "wheel", 0644, 0);
+	if (prc->sign.key != NULL)
+		ret = pack_sign(pack, sctx, db, "signature.db");
+	else if (prc->sign.cmd != NULL)
+		ret = pack_command_sign(pack, sctx, db, prc->sign.cmd, member);
 	packing_append_file_attr(pack, db, member, "root", "wheel", 0644, 0);
 
 	packing_finish(pack);
@@ -810,7 +799,7 @@ pkg_repo_create_pack_and_sign(struct pkg_repo_create *prc)
 	pkg_emit_progress_tick(nfile++, files_to_pack);
 
 	if (prc->filelist) {
-		if (pkg_repo_pack_filesite(prc, sctx) != EPKG_OK) {
+		if (pkg_repo_pack_filelist(prc, sctx) != EPKG_OK) {
 			ret = EPKG_FATAL;
 			goto cleanup;
 		}
@@ -843,7 +832,7 @@ pkg_repo_create_pack_and_sign(struct pkg_repo_create *prc)
 		utimensat(prc->ofd, repo_archive, ts, 0);
 		if (prc->filelist) {
 			snprintf(repo_archive, sizeof(repo_archive),
-			    "%s.pkg", prc->meta->filesite_archive);
+			    "%s.pkg", prc->meta->filesdb_archive);
 			utimensat(prc->ofd, repo_archive, ts, 0);
 		}
 		snprintf(repo_archive, sizeof(repo_archive), "%s.pkg",

@@ -57,7 +57,8 @@ pkg_repo_meta_set_default(struct pkg_repo_meta *meta)
 	meta->manifests = xstrdup("packagesite.yaml");
 	meta->manifests_archive = xstrdup("packagesite");
 	meta->filesite = xstrdup("files");
-	meta->filesite_archive = xstrdup("files");
+	meta->filesdb = xstrdup("files.db");
+	meta->filesdb_archive = xstrdup("filesdb");
 	/* Not using fulldb */
 	meta->fulldb = NULL;
 	meta->fulldb_archive = NULL;
@@ -106,7 +107,8 @@ pkg_repo_meta_free(struct pkg_repo_meta *meta)
 		free(meta->manifests_archive);
 		free(meta->digests_archive);
 		free(meta->fulldb_archive);
-		free(meta->filesite_archive);
+		free(meta->filesdb);
+		free(meta->filesdb_archive);
 		free(meta->maintainer);
 		free(meta->source);
 		free(meta->source_identifier);
@@ -141,7 +143,9 @@ pkg_repo_meta_parse_schema_v1(void)
 			"manifests_archive = {type = string};\n"
 			"conflicts_archive = {type = string};\n"
 			"fulldb_archive = {type = string};\n"
+			/* filesite_archive: used up to 2.9.4 as well */
 			"filesite_archive = {type = string};\n"
+			"filesdb_archive = {type = string};\n"
 			"source_identifier = {type = string};\n"
 			"revision = {type = integer};\n"
 			"eol = {type = integer};\n"
@@ -192,7 +196,9 @@ pkg_repo_meta_parse_schema_v2(void)
 			"data = { type = string };\n"
 			"conflicts = {type = string};\n"
 			"fulldb = {type = string};\n"
+			/* filesite: used by the repositories built up to 2.9.4 */
 			"filesite = {type = string};\n"
+			"filesdb = {type = string};\n"
 			"data_archive = { type = string};\n"
 			"manifests_archive = {type = string};\n"
 			"conflicts_archive = {type = string};\n"
@@ -282,12 +288,23 @@ pkg_repo_meta_parse(ucl_object_t *top, struct pkg_repo_meta **target, int versio
 	META_EXTRACT_STRING(digests);
 	META_EXTRACT_STRING(manifests);
 	META_EXTRACT_STRING(fulldb);
-	META_EXTRACT_STRING(filesite);
+	META_EXTRACT_STRING(filesdb);
 	META_EXTRACT_STRING(conflicts_archive);
 	META_EXTRACT_STRING(digests_archive);
 	META_EXTRACT_STRING(manifests_archive);
 	META_EXTRACT_STRING(fulldb_archive);
-	META_EXTRACT_STRING(filesite_archive);
+	META_EXTRACT_STRING(filesdb_archive);
+
+	/*
+	 * A repository which does not advertise the packed listing has none:
+	 * do not let the defaults above make the clients ask for it.
+	 */
+	if (ucl_object_find_key(top, "filesdb") == NULL) {
+		free(meta->filesdb);
+		meta->filesdb = NULL;
+		free(meta->filesdb_archive);
+		meta->filesdb_archive = NULL;
+	}
 
 	META_EXTRACT_STRING(source_identifier);
 
@@ -463,11 +480,11 @@ pkg_repo_meta_to_ucl(struct pkg_repo_meta *meta)
 	META_EXPORT_FIELD(result, meta, data, string);
 	META_EXPORT_FIELD(result, meta, conflicts, string);
 	META_EXPORT_FIELD(result, meta, fulldb, string);
-	META_EXPORT_FIELD(result, meta, filesite, string);
+	META_EXPORT_FIELD(result, meta, filesdb, string);
 	META_EXPORT_FIELD(result, meta, manifests_archive, string);
 	META_EXPORT_FIELD(result, meta, conflicts_archive, string);
 	META_EXPORT_FIELD(result, meta, fulldb_archive, string);
-	META_EXPORT_FIELD(result, meta, filesite_archive, string);
+	META_EXPORT_FIELD(result, meta, filesdb_archive, string);
 
 	META_EXPORT_FIELD(result, meta, source_identifier, string);
 	META_EXPORT_FIELD(result, meta, revision, int);
@@ -497,7 +514,7 @@ pkg_repo_meta_is_special_file(const char *file, struct pkg_repo_meta *meta)
 
 	special = META_SPECIAL_FILE(file, meta, digests_archive);
 	special = META_SPECIAL_FILE(file, meta, manifests_archive);
-	special = META_SPECIAL_FILE(file, meta, filesite_archive);
+	special = META_SPECIAL_FILE(file, meta, filesdb_archive);
 	special = META_SPECIAL_FILE(file, meta, conflicts_archive);
 	special = META_SPECIAL_FILE(file, meta, fulldb_archive);
 	special = META_SPECIAL_FILE(file, meta, data_archive);

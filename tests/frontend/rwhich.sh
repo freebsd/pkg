@@ -454,7 +454,7 @@ EOF
 
 	# The cached listing must be the packed one, not the legacy stream
 	atf_check -o inline:"PKGFDB1\n" \
-	    sh -c "head -c 8 ${TMPDIR}/repos/local/files"
+	    sh -c "head -c 8 ${TMPDIR}/repos/local/files.db"
 
 	atf_check \
 		-o match:"is provided by package test-1" \

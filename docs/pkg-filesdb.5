@@ -3,41 +3,33 @@
 .\"
 .\" Copyright (c) 2026 Baptiste Daroussin <bapt@FreeBSD.org>
 .\"
-.Dd December 5, 2026
+.Dd December 6, 2026
 .Dt PKG-FILESDB 5
 .Os
 .Sh NAME
 .Nm filesdb
 .Nd packed repository file listing format
 .Sh DESCRIPTION
-A repository can ship, next to the plain listing of the files its packages
-install, a packed form of it used by
+A repository ships a packed form of the list of the files its packages
+install, used by
 .Xr pkg-rwhich 8
 to find the package providing a path.
+The paths are stored sorted, over blocks compressed on their own, with an
+index giving the first path of every block: a lookup is a binary search in
+that index followed by the decompression of a single block.
 .Pp
-The plain listing is a text stream that has to be decompressed and walked
-entirely to answer a lookup.
-The packed form stores the same paths sorted, split over blocks that are
-compressed independently, and carries an index giving the first path of
-every block.
-A lookup is then a binary search in the index followed by the decompression
-of a single block.
-.Pp
-The packed form is stored in the
-.Pa filesite
-archive of the repository
-.Pq see Xr pkg-repository 5 ,
-as a member named after the
-.Cm filesite
-entry of the metadata followed by
-.Pa .db .
-That member is signed on its own, like the other members of the archive.
-.Pp
-Apart from the blocks, the format is plain text: it stays readable and does
-not depend on the endianness of the machine which built the repository.
+It is a member of the archive the metadata names with the
+.Cm filesdb_archive
+entry, the member being named by the
+.Cm filesdb
+entry, and it is signed on its own
+.Pq see Xr pkg-repository 5 .
+Apart from the package identifiers, which are little endian, it is plain
+text.
 .Sh FILE LAYOUT
-The file starts with a header made of lines of the form
-.Dq Ar key Ar value... :
+A header made of lines of the form
+.Dq Ar key Ar value
+opens the file, and a blank line closes it:
 .Bl -tag -width "pkgtable offset length"
 .It Dv PKGFDB1
 Magic string, alone on the first line.
@@ -47,93 +39,114 @@ Format version, currently
 .It Dv nblocks
 Number of blocks.
 .It Dv pkgtable Ar offset length
-Position and length of the block holding the package table.
+Position and length of the package table.
 .It Dv index Ar offset
 Position of the index.
 .El
 .Pp
-A blank line closes the header.
-The header is followed by the blocks, then by the index, so that the
-offsets of the blocks are known before the index is written.
-.Pp
-Every offset and length is written in decimal on a fixed number of digits,
-so that the header can be rewritten at its place once the blocks are
-written.
+The blocks follow the header, then the index.
+Offsets and lengths are written in decimal on a fixed number of digits, so
+that the header can be rewritten at its place once the blocks are written.
+A listing which holds no path has no block:
+.Dv nblocks
+is zero and the index is empty.
 .Sh BLOCKS
-Each block is an independent zstd frame, as produced by
-.Xr libarchive 3
-with the raw format and the zstd filter.
-Blocks hold about 256 kilobytes of uncompressed data, a compromise between
-the compression ratio, the time needed to decompress one of them and the
-time needed to walk them all.
+Each block is a zstd frame holding about 256 kilobytes of uncompressed
+data, a compromise between the compression ratio and the cost of
+decompressing or walking one of them.
+An empty block is stored as no bytes at all: an empty zstd frame cannot be
+read back.
 .Pp
-There are two kinds of blocks: the package table and the path blocks.
+There are two kinds of blocks.
 .Ss Package table
-The package table is a single block of lines of the form
-.Dq Ar name Ar version .
-The package identifier used by the path blocks is the zero-based line
-number of the package in that table.
-Paths are recorded with that identifier so that the package table is stored
-only once, whatever the number of paths.
+The package table is a block of lines of the form
+.Dq Ar name Ar version ;
+a package is designated by its zero-based line number in that table.
 .Ss Path blocks
-A path block holds a line of the form
+A path block starts with a line of the form
 .Dq Li c Ar count Ar ids-offset ,
-then
+followed by
 .Ar count
 lines giving the paths, then
 .Ar count
 identifiers of four bytes each, little endian.
 .Pp
 The path lines are in path order and hold the number of bytes the path
-shares with the previous path of the block, a space, and the rest of the
-path.
-Paths are therefore front coded: an entry only carries the last
-.Ar prefix-length
-bytes of the previous path of the same block, followed by
-.Ar suffix .
-The length is clamped to the length of the previous path when the block is
-read, so that an entry can shorten the path it inherits.
-The front coding restarts at the beginning of every block, which is what
-makes the blocks independent.
+shares with the previous path of the block, a space, then the rest of the
+path, so the paths are front coded: an entry only stores what comes after
+the bytes it inherits.
+That length is clamped to the length of the previous path when the block is
+read, and the front coding restarts at the beginning of every block.
 .Pp
-The identifiers form a column of their own, at
-.Ar ids-offset
-from the start of the block: one of them is read for each path line, in the
-same order.
-They are kept apart from the paths so that they do not cost a variable
-amount of text on every line.
+The identifiers form a column of their own at
+.Ar ids-offset ,
+one per path line, in the same order.
 .Pp
-Several packages can provide the same path.
-Such entries are adjacent.
+Several packages can provide the same path: such entries are adjacent.
 .Sh INDEX
-The index holds one line per block, in the order the blocks were written,
-of the form
-.Dq Ar offset Ar length Ar first-path .
-.Pp
+The index holds one
+.Dq Ar offset Ar length Ar first-path
+line per block, in the order the blocks were written.
 .Ar first-path
-is the path of the first entry of the block: it is the key the binary
-search works on.
-A lookup finds the last block whose first path is not greater than the
-wanted path, decompresses it and compares the wanted path against the paths
-of its entries.
+is the path of the first entry of the block.
+A lookup picks the last block whose first path is not greater than the
+wanted path, and compares the wanted path against the entries of that
+block.
 .Pp
-Walks read every block in order, except when answering a
+Walks read every block, except when answering a
 .Xr fnmatch 3
-pattern: the bytes of the pattern which come before the first character
-.Xr fnmatch 3
-interprets, if any, bounds the paths which can match, and only the blocks
-covering them are decompressed.
-The file name of an entry is matched before its directory, so that most of
-the entries are rejected without interpreting the whole pattern.
+pattern: the literal bytes the pattern starts with bound the paths which
+can match, and only the blocks covering them are read.
+The file name of an entry is matched before its directory, which rejects
+most entries without interpreting the whole pattern.
 .Sh COMPATIBILITY
-The first line of the file, the magic string, tells the format version
-apart: a client which does not know it falls back to the plain listing, and
-a repository which does not ship the packed form is read from the plain
-listing as before.
-The plain listing is therefore still shipped next to the packed form for
-the clients which predate it.
+The magic string tells the format version apart, so that a client does not
+try to read a version it does not know.
 .Sh SEE ALSO
+.Xr pkg_create 3 ,
+.Xr pkg_printf 3 ,
+.Xr pkg_repo_create 3 ,
+.Xr pkg_repos 3 ,
+.Xr pkg-keywords 5 ,
+.Xr pkg-lua-script 5 ,
 .Xr pkg-repository 5 ,
+.Xr pkg-script 5 ,
+.Xr pkg-triggers 5 ,
+.Xr pkg.conf 5 ,
 .Xr pkg 8 ,
+.Xr pkg-add 8 ,
+.Xr pkg-alias 8 ,
+.Xr pkg-annotate 8 ,
+.Xr pkg-audit 8 ,
+.Xr pkg-autoremove 8 ,
+.Xr pkg-check 8 ,
+.Xr pkg-clean 8 ,
+.Xr pkg-config 8 ,
+.Xr pkg-create 8 ,
+.Xr pkg-delete 8 ,
+.Xr pkg-fetch 8 ,
+.Xr pkg-help 8 ,
+.Xr pkg-info 8 ,
+.Xr pkg-install 8 ,
+.Xr pkg-key 8 ,
+.Xr pkg-lock 8 ,
+.Xr pkg-plugins 8 ,
+.Xr pkg-query 8 ,
+.Xr pkg-register 8 ,
 .Xr pkg-repo 8 ,
-.Xr pkg-rwhich 8
+.Xr pkg-repositories 8 ,
+.Xr pkg-rquery 8 ,
+.Xr pkg-search 8 ,
+.Xr pkg-set 8 ,
+.Xr pkg-shell 8 ,
+.Xr pkg-shlib 8 ,
+.Xr pkg-ssh 8 ,
+.Xr pkg-stats 8 ,
+.Xr pkg-triggers 8 ,
+.Xr pkg-unregister 8 ,
+.Xr pkg-update 8 ,
+.Xr pkg-updating 8 ,
+.Xr pkg-upgradable 8 ,
+.Xr pkg-upgrade 8 ,
+.Xr pkg-version 8 ,
+.Xr pkg-which 8
