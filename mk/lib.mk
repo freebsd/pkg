@@ -22,5 +22,3 @@ install-lib: lib$(LIB)$(LIBSOEXT) lib$(LIB).a
 	$(INSTALL_LIB) -m 755 lib$(LIB)$(LIBSOEXT) $(DESTDIR)$(libdir)/
 	ln -sf lib$(LIB)$(LIBSOEXT) $(DESTDIR)$(libdir)/lib$(LIB)$(SH_SOEXT)
 	install -m 644 lib$(LIB).a $(DESTDIR)$(libdir)/
-
-distclean: clean
