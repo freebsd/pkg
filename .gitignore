@@ -16,7 +16,6 @@
 *.gz
 *.pc
 *.dylib
-jimsh0
 tags
 TAGS
 src/pkg
@@ -48,10 +47,8 @@ scripts/sbin/pkg2ng
 
 # Generated files:
 
-/autosetup/jimsh0
 /config.log
 /configure_call
-/Kyuafile
 /Makefile
 /pkg-*.tar.*
 /compat/Makefile
