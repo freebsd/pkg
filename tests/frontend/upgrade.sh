@@ -615,10 +615,10 @@ Installed packages to be REMOVED:
 
 Number of packages to be removed: 1
 Number of packages to be upgraded: 1
-[1/2] Deinstalling mymeta-1...
-[1/2] Deleting files for mymeta-1:  done
-[2/2] Upgrading myplop from 1 to 2...
-[2/2] Extracting myplop-2:  done
+${JAILED}[1/2] Deinstalling mymeta-1...
+${JAILED}[1/2] Deleting files for mymeta-1:  done
+${JAILED}[2/2] Upgrading myplop from 1 to 2...
+${JAILED}[2/2] Extracting myplop-2:  done
 "
 	ERROR=""
 	atf_check -o inline:"${OUTPUT}" -e inline:"${ERROR}" -s exit:0 pkg -o REPOS_DIR="$TMPDIR/repoconf" -r ${TMPDIR}/target -o PKG_CACHEDIR="$TMPDIR" upgrade -fy myplop

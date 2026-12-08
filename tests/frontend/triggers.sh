@@ -265,10 +265,10 @@ EOF
 	mkdir target
 	unset PKG_TRIGGERS_DIR
 	atf_check pkg create -M meh.ucl -p plist
-OUTPUT="Installing meh-1...
-\`-- Installing test-1...
-\`-- Extracting test-1:  done
-Extracting meh-1:  done
+OUTPUT="${JAILED}Installing meh-1...
+${JAILED}\`-- Installing test-1...
+${JAILED}\`-- Extracting test-1:  done
+${JAILED}Extracting meh-1:  done
 ==> Running trigger: trigger.ucl
 plop
 "
