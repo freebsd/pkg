@@ -486,7 +486,8 @@ pkg_create_common(struct pkg_create *pc, struct pkg *pkg, const char *rootdir,
     bool trust_filesystem, unsigned required_flags, bool hash)
 {
 	struct packing *pkg_archive;
-	int ret;
+	char archive_path[MAXPATHLEN];
+	int ret, finish;
 
 	pkg_archive = pkg_create_archive(pkg, pc, required_flags);
 	if (pkg_archive == NULL) {
@@ -495,13 +496,19 @@ pkg_create_common(struct pkg_create *pc, struct pkg *pkg, const char *rootdir,
 		pkg_emit_error("unable to create archive");
 		return (EPKG_FATAL);
 	}
+	strlcpy(archive_path, pkg_archive->path, sizeof(archive_path));
 
 	if ((ret = pkg_create_from_dir(pkg, rootdir, pc, pkg_archive,
 	    trust_filesystem)) != EPKG_OK) {
 		pkg_emit_error("package creation failed");
-		unlink(pkg_archive->path);
+		unlink(archive_path);
 	}
-	packing_finish(pkg_archive);
+	finish = packing_finish(pkg_archive);
+	if (finish != EPKG_OK && ret == EPKG_OK) {
+		pkg_emit_error("package creation failed");
+		unlink(archive_path);
+		ret = EPKG_FATAL;
+	}
 
 	if (hash && ret == EPKG_OK)
 		ret = hash_file(pkg);
