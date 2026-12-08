@@ -9,7 +9,8 @@ tests_init \
 	repo_symlinks \
 	repo_content \
 	repo_extra_fields \
-	repo_filelist_data
+	repo_filelist_data \
+	repo_filelist_nofiles
 
 repo_v2_body() {
 	touch plop
@@ -212,6 +213,19 @@ EOF
 		-o match:'bar = 123;' \
 		-o match:'\}' \
 		cat meta.conf
+}
+
+repo_filelist_nofiles_body() {
+	# A repository holding only packages which install no file must not
+	# advertise a file database it does not ship, or the clients would
+	# request a file which does not exist.
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	atf_check -s exit:0 pkg create -M test.ucl
+
+	atf_check -o ignore -e empty -s exit:0 pkg repo -l .
+
+	atf_check -s exit:0 -o not-match:'^filesdb' cat meta.conf
+	atf_check -s exit:1 test -f filesdb.pkg
 }
 
 repo_filelist_data_body() {

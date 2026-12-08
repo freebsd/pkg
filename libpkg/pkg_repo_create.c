@@ -701,6 +701,10 @@ pkg_repo_pack_filelist(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 	int ffd, dfd;
 	int ret = EPKG_OK;
 
+	/* Nothing to ship when the creation did not produce a listing */
+	if (prc->meta->filesdb == NULL || prc->meta->filesdb_archive == NULL)
+		return (EPKG_OK);
+
 	snprintf(list, sizeof(list), "%s/%s", prc->outdir, prc->meta->filesite);
 	snprintf(db, sizeof(db), "%s/%s", prc->outdir, prc->meta->filesdb);
 	snprintf(archive, sizeof(archive), "%s/%s", prc->outdir,
@@ -877,6 +881,7 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	int fd;
 	int dfd, ffd, mfd;
 	int retcode = EPKG_FATAL;
+	bool ships_filelist;
 	ucl_object_t *meta_dump;
 	char *repopath[2];
 
@@ -1033,8 +1038,20 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	if (te.failed)
 		goto cleanup;
 
+	/*
+	 * Nothing is shipped when no package installs any file: do not
+	 * announce a file database the clients would fail to fetch.
+	 */
+	ships_filelist = prc->filelist && te.file_dirs != NULL;
+	if (prc->filelist && !ships_filelist) {
+		free(prc->meta->filesdb);
+		prc->meta->filesdb = NULL;
+		free(prc->meta->filesdb_archive);
+		prc->meta->filesdb_archive = NULL;
+	}
+
 	/* Assemble filelist: write dictionary header + package data */
-	if (te.ffile != NULL && te.file_dirs != NULL) {
+	if (ships_filelist) {
 		FILE *final;
 		char *line = NULL;
 		size_t linecap = 0;
