@@ -147,8 +147,9 @@ packing_append_iovec(struct packing *pack, const char *path, struct iovec *iov,
 	archive_entry_set_uname(entry, "root");
 	archive_entry_set_pathname(entry, path);
 	archive_entry_set_size(entry, size);
-	if (archive_write_header(pack->awrite, entry) == -1) {
-		pkg_emit_errno("archive_write_header", path);
+	if (archive_write_header(pack->awrite, entry) < ARCHIVE_WARN) {
+		pkg_emit_error("archive_write_header(%s): %s", path,
+		    archive_error_string(pack->awrite));
 		ret = EPKG_FATAL;
 		goto cleanup;
 	}
@@ -158,8 +159,9 @@ packing_append_iovec(struct packing *pack, const char *path, struct iovec *iov,
 
 		buffer = iov[idx].iov_base;
 		size = iov[idx].iov_len;
-		if (archive_write_data(pack->awrite, buffer, size) == -1) {
-			pkg_emit_errno("archive_write_data", path);
+		if (archive_write_data(pack->awrite, buffer, size) < ARCHIVE_WARN) {
+			pkg_emit_error("archive_write_data(%s): %s", path,
+			    archive_error_string(pack->awrite));
 			ret = EPKG_FATAL;
 		}
 	}
@@ -272,7 +274,12 @@ packing_append_file_attr(struct packing *pack, const char *filepath,
 	if (sparse_entry != NULL && entry == NULL)
 		entry = sparse_entry;
 
-	archive_write_header(pack->awrite, entry);
+	if (archive_write_header(pack->awrite, entry) < ARCHIVE_WARN) {
+		pkg_emit_error("archive_write_header(%s): %s", filepath,
+		    archive_error_string(pack->awrite));
+		retcode = EPKG_FATAL;
+		goto cleanup;
+	}
 
 	if (archive_entry_size(entry) <= 0)
 		goto cleanup;
@@ -284,8 +291,9 @@ packing_append_file_attr(struct packing *pack, const char *filepath,
 	}
 
 	while ((len = read(fd, buf, sizeof(buf))) > 0) {
-		if (archive_write_data(pack->awrite, buf, len) == -1) {
-			pkg_emit_errno("archive_write_data", "archive write error");
+		if (archive_write_data(pack->awrite, buf, len) < ARCHIVE_WARN) {
+			pkg_emit_error("archive_write_data(%s): %s", filepath,
+			    archive_error_string(pack->awrite));
 			retcode = EPKG_FATAL;
 			break;
 		}
@@ -302,21 +310,27 @@ cleanup:
 	return (retcode);
 }
 
-void
+int
 packing_finish(struct packing *pack)
 {
+	int ret = EPKG_OK;
+
 	if (pack == NULL)
-		return;
+		return (EPKG_FATAL);
 
 	archive_read_close(pack->aread);
 	archive_read_free(pack->aread);
 	archive_entry_linkresolver_free(pack->resolver);
 
-	archive_write_close(pack->awrite);
-	archive_write_free(pack->awrite);
+	if (archive_write_close(pack->awrite) != ARCHIVE_OK)
+		ret = EPKG_FATAL;
+	if (archive_write_free(pack->awrite) != ARCHIVE_OK)
+		ret = EPKG_FATAL;
 
 	free(pack->path);
 	free(pack);
+
+	return (ret);
 }
 
 const char *

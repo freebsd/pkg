@@ -23,8 +23,11 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <sys/resource.h>
+
 #include <atf-c.h>
 #include <archive.h>
+#include <signal.h>
 #include <pkg.h>
 #include <private/pkg.h>
 #include <private/packing.h>
@@ -34,6 +37,7 @@ ATF_TC_WITHOUT_HEAD(packing_format_from_string);
 ATF_TC_WITHOUT_HEAD(packing_format_to_string);
 ATF_TC_WITHOUT_HEAD(packing_format_is_valid);
 ATF_TC_WITHOUT_HEAD(packing_set_format);
+ATF_TC_WITHOUT_HEAD(packing_write_error);
 
 ATF_TC_BODY(packing_format_from_string, tc)
 {
@@ -104,12 +108,41 @@ ATF_TC_BODY(packing_set_format, tc)
 	archive_write_free(a);
 }
 
+ATF_TC_BODY(packing_write_error, tc)
+{
+	struct rlimit saved, small;
+	struct packing *pack;
+	char path[MAXPATHLEN], *buf;
+	const size_t len = 1024 * 1024;
+
+	ATF_REQUIRE_EQ(getrlimit(RLIMIT_FSIZE, &saved), 0);
+	signal(SIGXFSZ, SIG_IGN);
+	small.rlim_cur = 4096;
+	small.rlim_max = saved.rlim_max;
+	ATF_REQUIRE_EQ(setrlimit(RLIMIT_FSIZE, &small), 0);
+
+	snprintf(path, sizeof(path), "%s/packing_write_error",
+	    getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+	ATF_REQUIRE_EQ(packing_init(&pack, path, TAR, 0, 1, (time_t)-1, true),
+	    EPKG_OK);
+
+	buf = calloc(1, len);
+	ATF_REQUIRE(buf != NULL);
+	ATF_CHECK_EQ(packing_append_buffer(pack, buf, "data", (int)len),
+	    EPKG_FATAL);
+	ATF_CHECK_EQ(packing_finish(pack), EPKG_FATAL);
+
+	free(buf);
+	ATF_REQUIRE_EQ(setrlimit(RLIMIT_FSIZE, &saved), 0);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, packing_format_from_string);
 	ATF_TP_ADD_TC(tp, packing_format_to_string);
 	ATF_TP_ADD_TC(tp, packing_format_is_valid);
 	ATF_TP_ADD_TC(tp, packing_set_format);
+	ATF_TP_ADD_TC(tp, packing_write_error);
 
 	return (atf_no_error());
 }
