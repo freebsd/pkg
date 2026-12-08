@@ -748,9 +748,14 @@ pkg_repo_pack_filelist(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 		ret = pack_sign(pack, sctx, db, "signature.db");
 	else if (prc->sign.cmd != NULL)
 		ret = pack_command_sign(pack, sctx, db, prc->sign.cmd, member);
-	packing_append_file_attr(pack, db, member, "root", "wheel", 0644, 0);
+	if (packing_append_file_attr(pack, db, member, "root", "wheel", 0644,
+	    0) != EPKG_OK)
+		ret = EPKG_FATAL;
 
-	packing_finish(pack);
+	if (packing_finish(pack) != EPKG_OK) {
+		pkg_emit_error("cannot write %s.pkg", archive);
+		ret = EPKG_FATAL;
+	}
 	unlink(list);
 	unlink(db);
 
@@ -1106,7 +1111,19 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 			free(dirs);
 			free(line);
 
-			fclose(final);
+			if (fclose(final) != 0) {
+				pkg_emit_errno("fclose", prc->meta->filesite);
+				hash_destroy(te.file_dirs);
+				te.file_dirs = NULL;
+				goto cleanup;
+			}
+		} else {
+			pkg_emit_errno("cannot create", prc->meta->filesite);
+			if (ffd != -1)
+				close(ffd);
+			hash_destroy(te.file_dirs);
+			te.file_dirs = NULL;
+			goto cleanup;
 		}
 		hash_destroy(te.file_dirs);
 		te.file_dirs = NULL;
@@ -1142,12 +1159,18 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	}
 	retcode = EPKG_OK;
 cleanup:
-	if (te.mfile != NULL)
-		fclose(te.mfile);
-	if (te.ffile != NULL)
-		fclose(te.ffile);
-	if (te.dfile != NULL)
-		fclose(te.dfile);
+	if (te.mfile != NULL && fclose(te.mfile) != 0) {
+		pkg_emit_errno("fclose", prc->meta->manifests);
+		retcode = EPKG_FATAL;
+	}
+	if (te.ffile != NULL && fclose(te.ffile) != 0) {
+		pkg_emit_errno("fclose", "filelist");
+		retcode = EPKG_FATAL;
+	}
+	if (te.dfile != NULL && fclose(te.dfile) != 0) {
+		pkg_emit_errno("fclose", prc->meta->data);
+		retcode = EPKG_FATAL;
+	}
 	if (fts != NULL)
 		fts_close(fts);
 
@@ -1365,9 +1388,14 @@ pkg_repo_pack_db(const char *name, const char *archive, char *path,
 	} else if (prc->sign.cmd != NULL) {
 		ret = pack_command_sign(pack, sctx, path, prc->sign.cmd, name);
 	}
-	packing_append_file_attr(pack, path, name, "root", "wheel", 0644, 0);
+	if (packing_append_file_attr(pack, path, name, "root", "wheel", 0644,
+	    0) != EPKG_OK)
+		ret = EPKG_FATAL;
 
-	packing_finish(pack);
+	if (packing_finish(pack) != EPKG_OK) {
+		pkg_emit_error("cannot write %s.pkg", archive);
+		ret = EPKG_FATAL;
+	}
 	unlink(path);
 
 	return (ret);
