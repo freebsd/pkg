@@ -47,6 +47,7 @@ struct fdb_block {
 	char	*first;
 };
 typedef vec_t(struct fdb_block) fdbblockv_t;
+typedef vec_t(uint32_t) fdbidv_t;
 
 struct pkg_filesdb {
 	int		fd;
@@ -252,7 +253,7 @@ fdb_ent_cmp(const void *a, const void *b)
 
 /* Append the package identifiers to the block, patch its header, write it. */
 static int
-fdb_flush_block(int outfd, sb_t *blk, vec_t(uint32_t) *ids,
+fdb_flush_block(int outfd, sb_t *blk, fdbidv_t *ids,
     fdbblockv_t *blocks)
 {
 	struct fdb_block *b = &blocks->d[blocks->len - 1];
@@ -296,7 +297,7 @@ pkg_filesdb_pack(int list_fd, int out_fd)
 	fdbentv_t ents = vec_init();
 	fdbblockv_t blocks = vec_init();
 	sb_t blk = sb_init();
-	vec_t(uint32_t) ids = vec_init();
+	fdbidv_t ids = vec_init();
 	char *line = NULL;
 	size_t linecap = 0;
 	ssize_t linelen;
