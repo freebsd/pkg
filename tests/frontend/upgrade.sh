@@ -34,6 +34,7 @@ tests_init \
 	confirm_removal \
 	hold_back \
 	hold_back_force \
+	hold_back_shlib \
 	removal_automatic \
 	multiple_versions \
 	fetch_only \
@@ -202,6 +203,103 @@ hold_back_force_body() {
 		-e ignore \
 		-s exit:0 \
 		pkg -C ./pkg.conf upgrade -n -y -f
+}
+
+# A library changes its soname while a package which links it is no longer in
+# the repository: the library cannot be upgraded, so the packages which need
+# the new soname are held back.  The report must name the library and the
+# package which still needs the old one.
+hold_back_shlib_body() {
+	atf_skip_on Darwin Not sure how to test this there
+	atf_skip_on Linux Not sure how to test this there
+
+	atf_check touch empty.c
+	atf_check cc -shared -Wl,-soname=libsndio.so.7.3 empty.c -o libsndio.so.7.3
+	atf_check ln -s libsndio.so.7.3 libsndio.so
+	atf_check cc -shared -Wl,--no-as-needed -Wl,-soname=libapp.so.1 \
+	    empty.c -o libapp.so.1 -lsndio -L.
+	atf_check cc -shared -Wl,--no-as-needed -Wl,-soname=libapp2.so.1 \
+	    empty.c -o libapp2.so.1 -lsndio -L.
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg lib lib 1.0 "${TMPDIR}"
+	cat << EOF >> lib.ucl
+files: {
+	${TMPDIR}/libsndio.so.7.3: "",
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg app app 1.0 "${TMPDIR}"
+	cat << EOF >> app.ucl
+files: {
+	${TMPDIR}/libapp.so.1: "",
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg app2 app2 1.0 "${TMPDIR}"
+	cat << EOF >> app2.ucl
+files: {
+	${TMPDIR}/libapp2.so.1: "",
+}
+deps: {
+	app: {
+		origin: "app",
+		version: "1.0"
+	}
+}
+EOF
+
+	atf_check -o empty -e empty -s exit:0 pkg create -M ./lib.ucl -o ./repo/
+	atf_check -o empty -e empty -s exit:0 pkg create -M ./app.ucl -o ./repo/
+	atf_check -o empty -e empty -s exit:0 pkg create -M ./app2.ucl -o ./repo/
+
+	cat << EOF > pkg.conf
+PKG_DBDIR=${TMPDIR}
+REPOS_DIR=[]
+repositories: {
+	local: { url : file://${TMPDIR}/repo }
+}
+EOF
+
+	atf_check -o ignore -e ignore -s exit:0 pkg -C ./pkg.conf repo ./repo
+	atf_check -o ignore -s exit:0 pkg -C ./pkg.conf update -f
+	atf_check -o ignore -s exit:0 pkg -C ./pkg.conf install -y lib app app2
+
+	# The new library has another soname, app is gone from the repository
+	# and app2 is rebuilt against the new library.
+	rm -fr repo
+	atf_check cc -shared -Wl,-soname=libsndio.so.9.0 empty.c -o libsndio.so.9.0
+	atf_check ln -sf libsndio.so.9.0 libsndio.so
+	atf_check cc -shared -Wl,--no-as-needed -Wl,-soname=libapp2.so.1 \
+	    empty.c -o libapp2.so.1 -lsndio -L.
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg lib lib 2.0 "${TMPDIR}"
+	cat << EOF >> lib.ucl
+files: {
+	${TMPDIR}/libsndio.so.9.0: "",
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg app2 app2 2.0 "${TMPDIR}"
+	cat << EOF >> app2.ucl
+files: {
+	${TMPDIR}/libapp2.so.1: "",
+}
+deps: {
+	app: {
+		origin: "app",
+		version: "1.0"
+	}
+}
+EOF
+
+	atf_check -o empty -e empty -s exit:0 pkg create -M ./lib.ucl -o ./repo/
+	atf_check -o empty -e empty -s exit:0 pkg create -M ./app2.ucl -o ./repo/
+	atf_check -o ignore -e ignore -s exit:0 pkg -C ./pkg.conf repo ./repo
+	atf_check -o ignore -s exit:0 pkg -C ./pkg.conf update -f
+
+	atf_check \
+		-o match:"lib-2.0 is held back to solve the problem: app-1.0 requires libsndio.so.7.3, which lib-2.0 does not provide" \
+		-o match:"app2-2.0 is held back to solve the problem: it requires libsndio.so.9.0, only provided by lib-2.0, which cannot be installed because app-1.0 requires libsndio.so.7.3" \
+		-e ignore \
+		-s exit:0 \
+		pkg -C ./pkg.conf upgrade -n -y
 }
 
 no_remove_body() {

@@ -708,6 +708,214 @@ pkg_solve_flip_assumption(struct pkg_solve_problem *problem,
 }
 
 /*
+ * The packages kept by the solver, and the versions it installs, are the
+ * reason another package is held back.  Name the shared library at the root
+ * of it rather than leaving the user with "to solve the problem", which says
+ * nothing: either the new version drops a library a package which stays
+ * requires, or it needs a library that only a version which cannot be
+ * installed provides.
+ */
+static bool
+pkg_solve_shlib_provided(const struct pkg *pkg, const char *shlib)
+{
+	vec_foreach(pkg->shlibs_provided, i) {
+		if (STREQ(pkg->shlibs_provided.d[i], shlib))
+			return (true);
+	}
+
+	return (false);
+}
+
+static const struct pkg *
+pkg_solve_installed_same_name(struct pkg_solve_problem *problem,
+    const char *name)
+{
+	for (size_t i = 0; i < problem->nvars; i++) {
+		const struct pkg *p;
+
+		if (problem->variables[i].unit == NULL)
+			continue;
+		p = problem->variables[i].unit->pkg;
+		if (p == NULL || p->type != PKG_INSTALLED)
+			continue;
+		if (STREQ(p->name, name))
+			return (p);
+	}
+
+	return (NULL);
+}
+
+static const struct pkg *
+pkg_solve_installed_provider(struct pkg_solve_problem *problem,
+    const char *shlib)
+{
+	for (size_t i = 0; i < problem->nvars; i++) {
+		const struct pkg *p;
+
+		if (problem->variables[i].unit == NULL)
+			continue;
+		p = problem->variables[i].unit->pkg;
+		if (p == NULL || p->type != PKG_INSTALLED)
+			continue;
+		if (pkg_solve_shlib_provided(p, shlib))
+			return (p);
+	}
+
+	return (NULL);
+}
+
+static const struct pkg *
+pkg_solve_candidate_provider(struct pkg_solve_problem *problem,
+    const char *shlib, const struct pkg *except)
+{
+	for (size_t i = 0; i < problem->nvars; i++) {
+		const struct pkg *p;
+
+		if (problem->variables[i].unit == NULL)
+			continue;
+		p = problem->variables[i].unit->pkg;
+		if (p == NULL || p == except)
+			continue;
+		if (pkg_solve_shlib_provided(p, shlib))
+			return (p);
+	}
+
+	return (NULL);
+}
+
+static bool
+pkg_solve_is_dropped(struct pkg_solve_problem *problem, const struct pkg *pkg)
+{
+	vec_foreach(problem->dropped, i) {
+		const struct pkg *d = problem->dropped.d[i].pkg;
+
+		if (d != NULL && STREQ(d->name, pkg->name) &&
+		    STREQ(d->version, pkg->version))
+			return (true);
+	}
+
+	return (false);
+}
+
+/*
+ * A package whose upgrade is held back is reported on its own line: do not
+ * blame it for the others.
+ */
+static bool
+pkg_solve_name_dropped(struct pkg_solve_problem *problem, const char *name)
+{
+	vec_foreach(problem->dropped, i) {
+		const struct pkg *d = problem->dropped.d[i].pkg;
+
+		if (d != NULL && STREQ(d->name, name))
+			return (true);
+	}
+
+	return (false);
+}
+
+/*
+ * True when upgrading cand drops a shared library that a package which stays
+ * installed requires: report the package and the library.
+ */
+static bool
+pkg_solve_broken_requirement(struct pkg_solve_problem *problem,
+    const struct pkg *cand, const struct pkg **keptp, const char **shlibp)
+{
+	const struct pkg *installed;
+	bool skip_dropped;
+
+	installed = pkg_solve_installed_same_name(problem, cand->name);
+	if (installed == NULL)
+		return (false);
+
+	/*
+	 * Blame a package which stays installed rather than one whose own
+	 * upgrade is held back, which is reported on its own line, but fall
+	 * back on the latter when it is the only one.
+	 */
+	for (skip_dropped = true;; skip_dropped = false) {
+		for (size_t i = 0; i < problem->assumptions.len; i++) {
+			struct pkg_solve_assumption *a = &problem->assumptions.d[i];
+			const struct pkg *kept;
+
+			if (!a->active || a->pkg == NULL)
+				continue;
+			kept = a->pkg;
+			if (STREQ(kept->name, cand->name))
+				continue;
+			if (skip_dropped &&
+			    pkg_solve_name_dropped(problem, kept->name))
+				continue;
+			vec_foreach(kept->shlibs_required, j) {
+				const char *shlib = kept->shlibs_required.d[j];
+
+				if (!pkg_solve_shlib_provided(installed, shlib) ||
+				    pkg_solve_shlib_provided(cand, shlib))
+					continue;
+				*keptp = kept;
+				*shlibp = shlib;
+				return (true);
+			}
+		}
+		if (!skip_dropped)
+			break;
+	}
+
+	return (false);
+}
+
+static char *
+pkg_solve_held_back_reason(struct pkg_solve_problem *problem,
+    struct pkg_solve_assumption *dropped)
+{
+	const struct pkg *cand = dropped->pkg;
+	const struct pkg *provider, *blocked, *blamed;
+	const char *shlib, *blocked_shlib;
+	char *reason = NULL;
+
+	/* The new version drops a library a package which stays requires */
+	if (pkg_solve_broken_requirement(problem, cand, &blocked, &shlib)) {
+		pkg_asprintf(&reason, "%n-%v requires %S, which %n-%v does "
+		    "not provide", blocked, blocked, shlib, cand, cand);
+		return (reason);
+	}
+
+	/*
+	 * The new version needs a library which nothing installed provides:
+	 * if the package which provides it is held back, say why, so that
+	 * the whole chain is readable.
+	 */
+	vec_foreach(cand->shlibs_required, j) {
+		shlib = cand->shlibs_required.d[j];
+		if (pkg_solve_installed_provider(problem, shlib) != NULL)
+			continue;
+		provider = pkg_solve_candidate_provider(problem, shlib, cand);
+		if (provider == NULL)
+			continue;
+		if (!pkg_solve_is_dropped(problem, provider)) {
+			pkg_asprintf(&reason, "it requires %S, provided by "
+			    "%n-%v", shlib, provider, provider);
+			break;
+		}
+		if (!pkg_solve_broken_requirement(problem, provider, &blamed,
+		    &blocked_shlib)) {
+			pkg_asprintf(&reason, "it requires %S, provided by "
+			    "%n-%v, which is also held back", shlib, provider,
+			    provider);
+			break;
+		}
+		pkg_asprintf(&reason, "it requires %S, only provided by "
+		    "%n-%v, which cannot be installed because %n-%v requires "
+		    "%S", shlib, provider, provider, blamed, blamed,
+		    blocked_shlib);
+		break;
+	}
+
+	return (reason);
+}
+
+/*
  * Give up on the least important assumptions
  *
  * Returns false when the core only contains assumptions that must be kept
@@ -808,13 +1016,22 @@ pkg_solve_report_held_back(struct pkg_solve_problem *problem)
 	vec_foreach(problem->dropped, _i) {
 		struct pkg_solve_assumption *a = &problem->dropped.d[_i];
 
+		char *reason;
+
 		if (!pkg_solve_held_back(problem, _i, a))
 			continue;
 
 		dbg(1, "holding back %s-%s to solve the problem",
 		    a->pkg->name, a->pkg->version);
-		pkg_emit_notice("%s-%s is held back to solve the problem",
-		    a->pkg->name, a->pkg->version);
+		reason = pkg_solve_held_back_reason(problem, a);
+		if (reason != NULL) {
+			pkg_emit_notice("%s-%s is held back to solve the "
+			    "problem: %s", a->pkg->name, a->pkg->version,
+			    reason);
+			free(reason);
+		} else
+			pkg_emit_notice("%s-%s is held back to solve the problem",
+			    a->pkg->name, a->pkg->version);
 	}
 }
 

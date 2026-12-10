@@ -1,4 +1,7 @@
 Changes from 2.9.99.2 to 2.9.99.3
+- upgrade: a package which is held back to solve the problem tells which
+  shared library and which package are the reason, instead of leaving the
+  user to guess
 - repo: an entry of the catalogue which does not fit in the temporary directory
   is reported as a lack of space, with the size needed, instead of as an
   oversized entry
