@@ -286,6 +286,7 @@ struct pkg_extract_cbdata {
 	const char *fname;
 	const char *signame;
 	int64_t max_extracted_size;
+	bool space_limited;
 	bool need_sig;
 	bool optional;
 	bool extracted;
@@ -303,7 +304,15 @@ pkg_repo_extract_member(struct archive *a, struct archive_entry *ae,
 	}
 	entry_size = archive_entry_size(ae);
 	if (entry_size < 0 || entry_size > cb->max_extracted_size) {
-		pkg_emit_error("repository archive entry is too large: %s", cb->fname);
+		if (entry_size > 0 && cb->space_limited)
+			pkg_emit_error("not enough space for the repository "
+			    "archive entry %s: %jd bytes needed, %jd usable "
+			    "in the temporary directory", cb->fname,
+			    (intmax_t)entry_size,
+			    (intmax_t)cb->max_extracted_size);
+		else
+			pkg_emit_error("repository archive entry is too large: %s",
+			    cb->fname);
 		return (EPKG_FATAL);
 	}
 	if (archive_read_data_into_fd(a, cb->tfd) != 0) {
@@ -660,6 +669,12 @@ pkg_repo_archive_extract_archive(int fd, const char *file,
 	cbdata.extracted = false;
 	if (pkg_repo_get_temp_limit(dest_fd, &cbdata.max_extracted_size) != EPKG_OK)
 		return (EPKG_FATAL);
+	/*
+	 * Unless the cap applies, the limit comes from the free space of the
+	 * destination: report a space problem rather than an oversized entry.
+	 */
+	cbdata.space_limited =
+	    cbdata.max_extracted_size < PKG_REPO_MAX_TEMP_SIZE;
 	if (STREQ(file, "meta") &&
 	    cbdata.max_extracted_size > PKG_REPO_MAX_META_SIZE)
 		cbdata.max_extracted_size = PKG_REPO_MAX_META_SIZE;
