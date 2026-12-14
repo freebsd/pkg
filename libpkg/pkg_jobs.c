@@ -1005,6 +1005,36 @@ _pkg_is_installed(struct pkg_jobs *j, const char *pattern, match_t match)
 	return (ret);
 }
 
+/* Include the installed side of an archive replacement before solving. */
+static int
+pkg_jobs_add_installed_for_file(struct pkg_jobs *j, struct pkg *pkg)
+{
+	struct pkg *local = NULL;
+	int rc;
+
+	rc = pkg_try_installed(j->db, pkg->uid, &local, PKG_LOAD_ALL);
+	if (rc == EPKG_END) {
+		if (j->type != PKG_JOBS_UPGRADE)
+			return (EPKG_OK);
+		pkg_emit_error("%s is not installed, therefore upgrade is impossible",
+		    pkg->name);
+		return (EPKG_NOTINSTALLED);
+	}
+	if (rc != EPKG_OK) {
+		pkg_free(local);
+		return (EPKG_FATAL);
+	}
+
+	rc = pkg_jobs_universe_add_pkg(j->universe, local, NULL);
+	if (rc == EPKG_OK)
+		return (EPKG_OK);
+	if (rc == EPKG_LOCKED)
+		pkg_emit_locked(local, pkg_version_change_between(pkg, local) ==
+		    PKG_UPGRADE ? pkg->version : NULL);
+	pkg_free(local);
+	return (rc == EPKG_END ? EPKG_OK : rc);
+}
+
 static int
 pkg_jobs_find_remote_pattern(struct pkg_jobs *j, struct job_pattern *jp)
 {
@@ -1041,12 +1071,10 @@ pkg_jobs_find_remote_pattern(struct pkg_jobs *j, struct job_pattern *jp)
 		if (open_rc != EPKG_OK) {
 			rc = EPKG_FATAL;
 		} else if (pkg_validate(pkg, j->db) == EPKG_OK) {
-			if (j->type == PKG_JOBS_UPGRADE &&
-			    _pkg_is_installed(j, pkg->name, MATCH_INTERNAL) != EPKG_OK) {
-				pkg_emit_error(
-				    "%s is not installed, therefore upgrade is impossible",
-				    pkg->name);
-				return (EPKG_NOTINSTALLED);
+			rc = pkg_jobs_add_installed_for_file(j, pkg);
+			if (rc != EPKG_OK) {
+				pkg_free(pkg);
+				return (rc);
 			}
 			pkg->type = PKG_FILE;
 			pkg_jobs_add_req(j, pkg);

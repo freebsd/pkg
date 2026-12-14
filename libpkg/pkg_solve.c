@@ -1141,7 +1141,9 @@ pkg_solve_preferred_var(struct pkg_solve_problem *problem,
 	const char *crepo, *local_repo;
 	struct pkg_solve_variable *cand, *local = NULL, *best;
 
-	if (fallback->unit->pkg->type == PKG_INSTALLED)
+	/* An explicit archive also selects the version for a rollback. */
+	if (fallback->unit->pkg->type == PKG_INSTALLED ||
+	    fallback->unit->pkg->type == PKG_FILE)
 		return (fallback);
 
 	for (size_t vi = 0; vi < slice->count; vi++) {

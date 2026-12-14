@@ -818,12 +818,32 @@ install_local_file_upgrade_body()
 
 	atf_check \
 		-o not-match:"archive_read_open_filename" \
+		-o match:"test: 1 -> 2" \
+		-o match:"Number of packages to be upgraded: 1" \
 		-s exit:0 \
 		pkg -o REPOS_DIR="/dev/null" -o PKG_CACHEDIR="${TMPDIR}" \
 		install -y ${TMPDIR}/test-2.pkg
 
 	atf_check -s exit:0 pkg info -e test
 	atf_check -o match:"2" pkg query "%v" test
+
+	# An explicit older archive must remain usable for rollback.
+	atf_check -o match:"Number of packages to be downgraded: 1" \
+	    -o match:"test: 2 -> 1" \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -y "${TMPDIR}/test-1.pkg"
+	atf_check -o inline:"1\n" pkg query "%v" test
+
+	atf_check -s exit:1 -o match:"Number of packages to be reinstalled: 1" \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -Un "${TMPDIR}/test-1.pkg"
+
+	# A local archive must respect the installed package's lock.
+	atf_check -o ignore pkg lock -y test
+	atf_check -s exit:1 -o match:"test-1 is locked" \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -y "${TMPDIR}/test-2.pkg"
+	atf_check -o inline:"1 1\n" pkg query "%v %k" test
 }
 
 # A pre-transaction script runs before the transaction starts: if it fails,
