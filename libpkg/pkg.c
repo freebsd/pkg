@@ -1431,6 +1431,10 @@ pkg_validate(struct pkg *pkg, struct pkgdb *db)
 
 	if (pkg->digest == NULL || !pkg_checksum_is_valid(pkg->digest,
 			strlen(pkg->digest))) {
+		/* An archive has no row in the installed package database. */
+		if (pkg->type == PKG_FILE)
+			return (pkg_checksum_calculate(pkg, NULL, false, true, false));
+
 		/* Calculate new digest */
 		if (pkgdb_ensure_loaded(db, pkg, flags)) {
 			return (pkg_checksum_calculate(pkg, db, false, true, false));
