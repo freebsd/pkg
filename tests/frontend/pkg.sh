@@ -5,6 +5,7 @@
 tests_init \
 	pkg_no_database \
 	pkg_activate \
+	pkg_local_file_readonly \
 	pkg_activate_wal_readonly \
 	pkg_config_defaults \
 	pkg_create_manifest_bad_syntax \
@@ -30,6 +31,25 @@ pkg_activate_body() {
 		-e match:"1 packages installed" \
 		-s exit:0 \
 		pkg -N
+}
+
+pkg_local_file_readonly_body() {
+	test "$(id -u)" != 0 || atf_skip "root can always write to the database"
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1
+	atf_check pkg create -M test.ucl
+	atf_check -o ignore \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -Uy "${TMPDIR}/test-1.pkg"
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 2
+	atf_check pkg create -M test.ucl
+
+	chmod 444 local.sqlite
+	atf_check -s exit:1 -o match:"test: " -e empty \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -Un "${TMPDIR}/test-2.pkg"
+	chmod 644 local.sqlite
+	atf_check -o inline:"1\n" pkg query "%v" test
 }
 
 pkg_activate_wal_readonly_body() {
