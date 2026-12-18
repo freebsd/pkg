@@ -19,7 +19,9 @@ tests_init \
 	fetch_missing_file \
 	fetch_missing_dep_file \
 	fetch_disabled_repo \
-	fetch_mirror_symlink
+	fetch_mirror_symlink \
+	fetch_deps_shlibs \
+	fetch_deps_provides
 
 test_setup()
 {
@@ -229,5 +231,94 @@ EOF
 	atf_check -o match:"^Hashed/test-1~" \
 		readlink ${TEST_ROOT}/Hashed-mirror/test-1.pkg
 	atf_check -o inline:"keep\n" cat ${TEST_ROOT}/test-1.pkg
+}
+
+# Dependencies are not only the declared ones: a package pulled in because
+# it provides a required shared library must be fetched as well.
+fetch_deps_shlibs_body()
+{
+	atf_check rm -rf ${TEST_ROOT}/*
+	atf_check mkdir -p ${CONF} ${REPOS} ${REPO} ${DB} ${CACHE} ${WORK} ${TEST_ROOT}/dest
+	cat > ${CONF}/pkg.conf << EOF
+PKG_CACHEDIR=${CACHE}
+PKG_DBDIR=${DB}
+REPOS_DIR=[
+	${REPOS}
+]
+repositories: {
+	test: { url : file://${REPO} }
+}
+EOF
+	atf_check cp $(atf_get_srcdir)/libfoo.so.1 ${WORK}/libfoo.so.1
+	atf_check cp $(atf_get_srcdir)/libtest2fbsd.so.1 ${WORK}/libtest2fbsd.so.1
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg ${WORK}/zzz zzz 1.0 /
+	cat << EOF >> ${WORK}/zzz.ucl
+files: {
+	${WORK}/libfoo.so.1: "",
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg ${WORK}/aaa aaa 1.0 /
+	cat << EOF >> ${WORK}/aaa.ucl
+files: {
+	${WORK}/libtest2fbsd.so.1: "",
+}
+EOF
+	# The test data are FreeBSD shared libraries: tell pkg to analyse
+	# them for the FreeBSD ABI, otherwise the files are ignored when
+	# pkg targets another OS.
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" \
+	    -o IGNORE_OSMAJOR=1 -o ABI_FILE=$(atf_get_srcdir)/libfoo.so.1 \
+	    create -o ${REPO} -M ${WORK}/zzz.ucl
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" \
+	    -o IGNORE_OSMAJOR=1 -o ABI_FILE=$(atf_get_srcdir)/libfoo.so.1 \
+	    create -o ${REPO} -M ${WORK}/aaa.ucl
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" repo ${REPO}
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" update
+
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" \
+	    fetch -U -r test -d -y -o ${TEST_ROOT}/dest aaa
+	atf_check test -f ${TEST_ROOT}/dest/aaa-1.0.pkg
+	atf_check test -f ${TEST_ROOT}/dest/zzz-1.0.pkg
+}
+
+# Same as fetch_deps_shlibs but with named provides and requires.
+fetch_deps_provides_body()
+{
+	atf_check rm -rf ${TEST_ROOT}/*
+	atf_check mkdir -p ${CONF} ${REPOS} ${REPO} ${DB} ${CACHE} ${WORK} ${TEST_ROOT}/dest
+	cat > ${CONF}/pkg.conf << EOF
+PKG_CACHEDIR=${CACHE}
+PKG_DBDIR=${DB}
+REPOS_DIR=[
+	${REPOS}
+]
+repositories: {
+	test: { url : file://${REPO} }
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg ${WORK}/zzz zzz 1.0 /usr/local
+	cat << EOF >> ${WORK}/zzz.ucl
+provides: [libfoo-1]
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg ${WORK}/aaa aaa 1.0 /usr/local
+	cat << EOF >> ${WORK}/aaa.ucl
+requires: [libfoo-1]
+EOF
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" create -o ${REPO} -M ${WORK}/zzz.ucl
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" create -o ${REPO} -M ${WORK}/aaa.ucl
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" repo ${REPO}
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" update
+
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -C "${CONF}/pkg.conf" \
+	    fetch -U -r test -d -y -o ${TEST_ROOT}/dest aaa
+	atf_check test -f ${TEST_ROOT}/dest/aaa-1.0.pkg
+	atf_check test -f ${TEST_ROOT}/dest/zzz-1.0.pkg
 }
 

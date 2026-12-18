@@ -415,19 +415,19 @@ pkg_jobs_remote_should_skip(struct pkg *local, struct pkg *remote)
 
 static int
 pkg_jobs_universe_handle_provide(struct pkg_jobs_universe *universe,
-    struct pkgdb_it *it, const char *name, bool is_shlib)
+    struct pkgdb_it *it, const char *name, bool is_shlib, unsigned flags)
 {
 	struct pkg_job_universe_item *unit;
 	universe_itemv_t *uv;
 	providev_t *provvec;
 	struct pkg *npkg, *rpkg;
 	int rc;
-	unsigned flags = PKG_LOAD_COMMON;
+	unsigned load_flags = PKG_LOAD_COMMON;
 
 	rpkg = NULL;
 
 	provvec = hash_get_value(universe->provides, name);
-	while (pkgdb_it_next(it, &rpkg, flags) == EPKG_OK) {
+	while (pkgdb_it_next(it, &rpkg, load_flags) == EPKG_OK) {
 		dbg(4, "handle_provide: processing package %s for %s %s",
 		    rpkg->uid, is_shlib ? "shlib" : "provide", name);
 
@@ -437,7 +437,8 @@ pkg_jobs_universe_handle_provide(struct pkg_jobs_universe *universe,
 		if (uv != NULL) {
 			unit = uv->d[0];
 			dbg(4, "handle_provide: package %s already in universe", rpkg->uid);
-			if (unit->pkg->type != PKG_INSTALLED)
+			if ((flags & DEPS_FLAG_MIRROR) ||
+			    unit->pkg->type != PKG_INSTALLED)
 				goto add_remote;
 
 			if (pkg_jobs_remote_should_skip(unit->pkg, rpkg)) {
@@ -457,7 +458,7 @@ add_remote:
 				pkg_free(rpkg);
 			rpkg = NULL;
 		}
-		else {
+		else if (!(flags & DEPS_FLAG_MIRROR)) {
 			/* Maybe local package has just been not added */
 			npkg = pkg_jobs_universe_get_local(universe, rpkg->uid, 0);
 			if (npkg != NULL) {
@@ -535,7 +536,7 @@ provide:
 
 static int
 pkg_jobs_universe_process_shlibs(struct pkg_jobs_universe *universe,
-	struct pkg *pkg)
+	struct pkg *pkg, unsigned flags)
 {
 	struct pkgdb_it *it;
 	int rc;
@@ -557,16 +558,18 @@ pkg_jobs_universe_process_shlibs(struct pkg_jobs_universe *universe,
 		dbg(4, "process_shlibs: looking for providers of %s for %s", s, pkg->uid);
 
 		/* Check for local provides */
-		it = pkgdb_query_shlib_provide(universe->j->db, s);
-		if (it != NULL) {
-			rc = pkg_jobs_universe_handle_provide(universe, it, s,
-			    true);
-			pkgdb_it_free(it);
+		if (!(flags & DEPS_FLAG_MIRROR)) {
+			it = pkgdb_query_shlib_provide(universe->j->db, s);
+			if (it != NULL) {
+				rc = pkg_jobs_universe_handle_provide(universe, it, s,
+				    true, flags);
+				pkgdb_it_free(it);
 
-			if (rc != EPKG_OK) {
-				dbg(1, "cannot find local packages that provide library %s "
-						"required for %s",
-						s, pkg->name);
+				if (rc != EPKG_OK) {
+					dbg(1, "cannot find local packages that provide library %s "
+							"required for %s",
+							s, pkg->name);
+				}
 			}
 		}
 		/* Not found, search in the repos */
@@ -575,7 +578,7 @@ pkg_jobs_universe_process_shlibs(struct pkg_jobs_universe *universe,
 
 		if (it != NULL) {
 			rc = pkg_jobs_universe_handle_provide(universe, it, s,
-			    true);
+			    true, flags);
 			pkgdb_it_free(it);
 
 			if (rc != EPKG_OK) {
@@ -591,7 +594,7 @@ pkg_jobs_universe_process_shlibs(struct pkg_jobs_universe *universe,
 
 static int
 pkg_jobs_universe_process_provides_requires(struct pkg_jobs_universe *universe,
-	struct pkg *pkg)
+	struct pkg *pkg, unsigned flags)
 {
 	struct pkgdb_it *it;
 	int rc;
@@ -609,16 +612,18 @@ pkg_jobs_universe_process_provides_requires(struct pkg_jobs_universe *universe,
 		dbg(4, "process_requires: looking for providers of %s for %s", r, pkg->uid);
 
 		/* Check for local provides */
-		it = pkgdb_query_provide(universe->j->db, r);
-		if (it != NULL) {
-			rc = pkg_jobs_universe_handle_provide(universe, it, r,
-			    false);
-			pkgdb_it_free(it);
+		if (!(flags & DEPS_FLAG_MIRROR)) {
+			it = pkgdb_query_provide(universe->j->db, r);
+			if (it != NULL) {
+				rc = pkg_jobs_universe_handle_provide(universe, it, r,
+				    false, flags);
+				pkgdb_it_free(it);
 
-			if (rc != EPKG_OK) {
-				dbg(1, "cannot find local packages that provide %s "
-						"required for %s",
-						r, pkg->name);
+				if (rc != EPKG_OK) {
+					dbg(1, "cannot find local packages that provide %s "
+							"required for %s",
+							r, pkg->name);
+				}
 			}
 		}
 
@@ -628,7 +633,7 @@ pkg_jobs_universe_process_provides_requires(struct pkg_jobs_universe *universe,
 
 		if (it != NULL) {
 			rc = pkg_jobs_universe_handle_provide(universe, it, r,
-			    false);
+			    false, flags);
 			pkgdb_it_free(it);
 
 			if (rc != EPKG_OK) {
@@ -645,14 +650,14 @@ pkg_jobs_universe_process_provides_requires(struct pkg_jobs_universe *universe,
 
 static int
 pkg_jobs_universe_process_shlibs_and_provides(struct pkg_jobs_universe *universe,
-    struct pkg *pkg)
+    struct pkg *pkg, unsigned flags)
 {
 	int rc;
 
-	rc = pkg_jobs_universe_process_shlibs(universe, pkg);
+	rc = pkg_jobs_universe_process_shlibs(universe, pkg, flags);
 	if (rc != EPKG_OK)
 		return (rc);
-	return (pkg_jobs_universe_process_provides_requires(universe, pkg));
+	return (pkg_jobs_universe_process_provides_requires(universe, pkg, flags));
 }
 
 int
@@ -698,8 +703,13 @@ pkg_jobs_universe_process_item(struct pkg_jobs_universe *universe, struct pkg *p
 	case PKG_JOBS_FETCH:
 		if (job_flags & PKG_FLAG_RECURSIVE) {
 			flags |= DEPS_FLAG_MIRROR;
-			/* For fetch jobs we worry about depends only */
 			rc = pkg_jobs_universe_process_deps(universe, pkg, flags);
+			if (rc != EPKG_OK)
+				return (rc);
+			rc = pkg_jobs_universe_process_shlibs_and_provides(universe,
+			    pkg, flags);
+			if (rc != EPKG_OK)
+				return (rc);
 		}
 		break;
 	case PKG_JOBS_INSTALL:
@@ -728,7 +738,8 @@ pkg_jobs_universe_process_item(struct pkg_jobs_universe *universe, struct pkg *p
 				return (rc);
 		}
 		/* Provides/requires */
-		rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg);
+		rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg,
+		    flags);
 		if (rc != EPKG_OK)
 			return (rc);
 		break;
@@ -736,7 +747,8 @@ pkg_jobs_universe_process_item(struct pkg_jobs_universe *universe, struct pkg *p
 		rc = pkg_jobs_universe_process_deps(universe, pkg, flags);
 		if (rc != EPKG_OK)
 			return (rc);
-		rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg);
+		rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg,
+		    flags);
 		if (rc != EPKG_OK)
 			return (rc);
 		break;
@@ -749,7 +761,8 @@ pkg_jobs_universe_process_item(struct pkg_jobs_universe *universe, struct pkg *p
 			rc = pkg_jobs_universe_process_deps(universe, pkg, flags);
 			if (rc != EPKG_OK)
 				return (rc);
-			rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg);
+			rc = pkg_jobs_universe_process_shlibs_and_provides(universe, pkg,
+			    flags);
 			if (rc != EPKG_OK)
 				return (rc);
 			break;
