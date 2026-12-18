@@ -634,9 +634,15 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 
 	/* Fetch meta */
 	local_t = *mtime;
-	if (pkg_repo_fetch_meta(repo, &local_t) == EPKG_FATAL)
-		pkg_emit_notice("repository %s has no meta file, using "
-		    "default settings", repo->name);
+	if (pkg_repo_fetch_meta(repo, &local_t) == EPKG_FATAL) {
+		/* A previous meta which is still valid has been kept */
+		if (faccessat(repo->dfd, "meta", F_OK, 0) == 0)
+			pkg_emit_notice("repository %s has no usable meta "
+			    "file, keeping the previous one", repo->name);
+		else
+			pkg_emit_notice("repository %s has no meta file, using "
+			    "default settings", repo->name);
+	}
 
 	/* Fetch packagesite */
 	local_t = *mtime;

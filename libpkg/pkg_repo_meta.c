@@ -370,6 +370,7 @@ int
 pkg_repo_meta_dump_fd(struct pkg_repo_meta *meta, const int fd)
 {
 	FILE *f;
+	bool ok;
 
 	f = fdopen(dup(fd), "w+");
 	if (f == NULL) {
@@ -377,9 +378,17 @@ pkg_repo_meta_dump_fd(struct pkg_repo_meta *meta, const int fd)
 		return (EPKG_FATAL);
 	}
 	ucl_object_t *obj = pkg_repo_meta_to_ucl(meta);
-	ucl_object_emit_file(obj, UCL_EMIT_JSON_COMPACT, f);
+	ok = ucl_object_emit_file(obj, UCL_EMIT_JSON_COMPACT, f);
 	ucl_object_unref(obj);
-	fclose(f);
+	/* A failed write may only be reported once the buffer is flushed */
+	if (ferror(f))
+		ok = false;
+	if (fclose(f) != 0)
+		ok = false;
+	if (!ok) {
+		pkg_emit_error("Cannot dump file");
+		return (EPKG_FATAL);
+	}
 	return (EPKG_OK);
 }
 

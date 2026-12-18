@@ -10,7 +10,9 @@ tests_init \
 	update_override_disabled_repo \
 	update_nonexistent_repo \
 	failed_update_keeps_catalog \
-	invalid_data_keeps_catalog
+	invalid_data_keeps_catalog \
+	invalid_meta_uses_defaults \
+	invalid_meta_keeps_previous
 
 update_error_body() {
 
@@ -369,5 +371,76 @@ EOF
 		pkg -C ./pkg.conf update -f
 
 	# The previous catalogue must have been kept
+	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+}
+
+# A meta which cannot be loaded must not be left behind: the default
+# settings are used, and the repository can still be opened
+invalid_meta_uses_defaults_body()
+{
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	atf_check pkg create -M test.ucl
+	mkdir repo
+	mv test-1.pkg repo/
+	atf_check -o ignore pkg repo repo
+	echo "this is { not valid" > repo/meta.conf
+
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: { url: file://${TMPDIR}/repo }
+}
+EOF
+	atf_check \
+		-o match:"using default settings" \
+		-e match:"cannot parse repository meta" \
+		pkg -C ./pkg.conf update
+	atf_check -s exit:1 test -e repos/local/meta
+	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+}
+
+# A meta which cannot be loaded does not replace a previous one which can:
+# it is kept, along with the catalogue it goes with
+invalid_meta_keeps_previous_body()
+{
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	atf_check pkg create -M test.ucl
+	mkdir repo
+	mv test-1.pkg repo/
+	atf_check -o ignore pkg repo repo
+	# The catalogue is older than the meta.conf which replaces it below
+	atf_check touch -t 202001010000 repo/data.pkg repo/packagesite.pkg
+
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: { url: file://${TMPDIR}/repo }
+}
+EOF
+	atf_check -o ignore pkg -C ./pkg.conf update
+	atf_check cp repos/local/meta meta.saved
+
+	echo "this is { not valid" > repo/meta.conf
+	atf_check \
+		-o match:"keeping the previous one" \
+		-e match:"cannot parse repository meta" \
+		pkg -C ./pkg.conf update
+	atf_check cmp meta.saved repos/local/meta
+
+	# With its meta, the catalogue is still found up to date
+	atf_check -o match:"up to date" -e ignore pkg -C ./pkg.conf update
+	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+
+	# A previous meta which cannot be loaded either is not kept
+	echo "not valid either {" > repos/local/meta
+	atf_check \
+		-o match:"using default settings" \
+		-e match:"cannot parse repository meta" \
+		pkg -C ./pkg.conf update
+	atf_check -s exit:1 test -e repos/local/meta
 	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
 }
