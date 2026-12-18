@@ -18,7 +18,8 @@ tests_init \
 	fetch_missing_dep \
 	fetch_missing_file \
 	fetch_missing_dep_file \
-	fetch_disabled_repo
+	fetch_disabled_repo \
+	fetch_mirror_symlink
 
 test_setup()
 {
@@ -193,5 +194,40 @@ EOF
 		-e empty \
 		-s exit:0 \
 		pkg -C "${CONF}/pkg.conf" fetch -U -r disabled_repo -y test
+}
+
+# Mirroring a repository whose packages are stored in Hashed/: the links
+# created next to it must point to the packages
+fetch_mirror_symlink_body()
+{
+	atf_check mkdir -p ${CONF} ${REPO} ${DB} ${CACHE} ${WORK}
+	cat > ${CONF}/pkg.conf << EOF
+PKG_CACHEDIR=${CACHE}
+PKG_DBDIR=${DB}
+REPOS_DIR=[]
+repositories: {
+	test: { url : file://${REPO} }
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg ${WORK}/test test 1 /usr/local
+	atf_check pkg create -M ${WORK}/test.ucl -o ${REPO}
+	atf_check -o ignore pkg repo --hash ${REPO}
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" update
+
+	atf_check -o ignore -e ignore \
+		pkg -C "${CONF}/pkg.conf" fetch -y -o ${TEST_ROOT}/mirror -s test
+	atf_check test -L ${TEST_ROOT}/mirror/test-1.pkg
+	atf_check -o match:"^Hashed/test-1~" \
+		readlink ${TEST_ROOT}/mirror/test-1.pkg
+	atf_check cmp ${TEST_ROOT}/mirror/test-1.pkg ${REPO}/Hashed/test-1~*.pkg
+
+	# Only a directory named Hashed is one: a destination whose name
+	# merely starts with it is not, nothing is linked from above it
+	echo keep > ${TEST_ROOT}/test-1.pkg
+	atf_check -o ignore -e ignore \
+		pkg -C "${CONF}/pkg.conf" fetch -y -o ${TEST_ROOT}/Hashed-mirror -s test
+	atf_check -o match:"^Hashed/test-1~" \
+		readlink ${TEST_ROOT}/Hashed-mirror/test-1.pkg
+	atf_check -o inline:"keep\n" cat ${TEST_ROOT}/test-1.pkg
 }
 

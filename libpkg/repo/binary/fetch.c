@@ -104,6 +104,7 @@ pkg_repo_binary_create_symlink(struct pkg *pkg, const char *fname,
 	char link_target[MAXPATHLEN];
 	struct stat st;
 	ssize_t link_len;
+	size_t dirlen;
 
 	/* Create symlink from full pkgname */
 	ext = strrchr(fname, '.');
@@ -111,7 +112,11 @@ pkg_repo_binary_create_symlink(struct pkg *pkg, const char *fname,
 		dir, pkg, pkg, ext ? ext : "");
 	snprintf(link_dest_tmp, sizeof(link_dest_tmp), "%s.new", link_dest);
 
-	if ((dest_fname = strrchr(fname, '/')) != NULL)
+	/* The target is relative to dir, which fname may be below of */
+	dirlen = strlen(dir);
+	if (strncmp(fname, dir, dirlen) == 0 && fname[dirlen] == '/')
+		dest_fname = fname + dirlen + 1;
+	else if ((dest_fname = strrchr(fname, '/')) != NULL)
 		++dest_fname;
 	else
 		dest_fname = fname;
@@ -299,9 +304,10 @@ cleanup:
 		(void)pkg_repo_binary_create_symlink(pkg, dest, dir);
 	}
 	else if (mirror && symlink && dir != NULL) {
+		/* Only the package directory itself is a hash directory */
 		alldir = xstrdup(dir);
-		char *hashed = strstr(alldir, "/Hashed");
-		if (hashed != NULL) {
+		char *hashed = strrchr(alldir, '/');
+		if (hashed != NULL && STREQ(hashed + 1, PKG_HASH_DIR)) {
 			*hashed = '\0';
 			(void)pkg_repo_binary_create_symlink(pkg, dest, alldir);
 		}
