@@ -54,6 +54,21 @@ static int pack_sign(struct packing *pack, struct pkgsign_ctx *sctx,
 static int pack_command_sign(struct packing *pack, struct pkgsign_ctx *sctx,
     const char *path, const char *cmd, const char *name);
 
+/* Strip the hash directories a package is already stored in, in place */
+static char *
+hash_strip_dir(char *dir)
+{
+	const char *base;
+
+	for (;;) {
+		base = strrchr(dir, '/');
+		base = (base != NULL) ? base + 1 : dir;
+		if (!STREQ(base, PKG_HASH_DIR))
+			return (dir);
+		dir = get_dirname(dir);
+	}
+}
+
 static int
 hash_file(struct pkg_repo_meta *meta, struct pkg *pkg, char *path)
 {
@@ -66,6 +81,7 @@ hash_file(struct pkg_repo_meta *meta, struct pkg *pkg, char *path)
 	char *rel_dir = NULL;
 	char *rel_link = NULL;
 	char *ext = NULL;
+	size_t rootlen;
 
 	/* Don't rename symlinks */
 	if (is_link(path))
@@ -73,26 +89,31 @@ hash_file(struct pkg_repo_meta *meta, struct pkg *pkg, char *path)
 
 	ext = strrchr(path, '.');
 
-	strlcpy(tmp_name, path, sizeof(tmp_name));
-	rel_dir = get_dirname(tmp_name);
-	while (strstr(rel_dir, "/Hashed") != NULL) {
-		rel_dir = get_dirname(rel_dir);
-	}
-	rel_dir = (char *)&tmp_name;
-
 	rel_repo = path;
 	if (strncmp(rel_repo, meta->repopath, strlen(meta->repopath)) == 0) {
 		rel_repo += strlen(meta->repopath);
 		while (rel_repo[0] == '/')
 			rel_repo++;
 	}
+	/* The root of the repository, without the separators following it */
+	rootlen = rel_repo - path;
+	while (rootlen > 1 && path[rootlen - 1] == '/')
+		rootlen--;
+
+	/*
+	 * Only strip the hash directories below the root, which may be named
+	 * like one.
+	 */
 	strlcpy(tmp_repo, rel_repo, sizeof(tmp_repo));
-	rel_repo = get_dirname(tmp_repo);
-	while (strstr(rel_repo, "/Hashed") != NULL) {
-		rel_repo = get_dirname(rel_repo);
-	}
-	strlcpy(tmp_repo, rel_repo, sizeof(tmp_repo));
-	rel_repo = (char *)&tmp_repo;
+	rel_repo = hash_strip_dir(get_dirname(tmp_repo));
+	if (rootlen == 0)
+		strlcpy(tmp_name, rel_repo, sizeof(tmp_name));
+	else if (STREQ(rel_repo, "."))
+		snprintf(tmp_name, sizeof(tmp_name), "%.*s", (int)rootlen, path);
+	else
+		snprintf(tmp_name, sizeof(tmp_name), "%.*s/%s", (int)rootlen,
+		    path, rel_repo);
+	rel_dir = tmp_name;
 
 	pkg_snprintf(repo_name, sizeof(repo_name), "%S/%S/%n-%v%S%z%S",
 	    rel_repo, PKG_HASH_DIR, pkg, pkg, PKG_HASH_SEPSTR, pkg, ext);
