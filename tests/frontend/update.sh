@@ -12,7 +12,8 @@ tests_init \
 	failed_update_keeps_catalog \
 	invalid_data_keeps_catalog \
 	invalid_meta_uses_defaults \
-	invalid_meta_keeps_previous
+	invalid_meta_keeps_previous \
+	invalid_meta_file_name
 
 update_error_body() {
 
@@ -442,5 +443,33 @@ EOF
 		-e match:"cannot parse repository meta" \
 		pkg -C ./pkg.conf update
 	atf_check -s exit:1 test -e repos/local/meta
+	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+}
+
+# The names of the repository files are used in local paths, a meta which
+# points outside of the repository is not used
+invalid_meta_file_name_body()
+{
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	atf_check pkg create -M test.ucl
+	mkdir repo
+	mv test-1.pkg repo/
+	atf_check -o ignore pkg repo repo
+	sed -i.bak 's|^data = .*|data = "../escape";|' repo/meta.conf
+	atf_check -o match:'escape' cat repo/meta.conf
+
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: { url: file://${TMPDIR}/repo }
+}
+EOF
+	# The defaults are used instead
+	atf_check \
+		-o match:"using default settings" \
+		-e match:"repository meta has an invalid data: '../escape'" \
+		pkg -C ./pkg.conf update
 	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
 }

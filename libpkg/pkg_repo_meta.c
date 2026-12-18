@@ -259,6 +259,28 @@ pkg_repo_meta_parse_cert(const ucl_object_t *obj)
 	return (key);
 }
 
+/*
+ * The names of the repository files end up in local paths, the temporary
+ * files they are fetched to among others: only plain file names are valid.
+ */
+static bool
+pkg_repo_meta_valid_name(const char *name)
+{
+	if (name == NULL)
+		return (true);
+
+	return (name[0] != '\0' && strchr(name, '/') == NULL &&
+	    !STREQ(name, ".") && !STREQ(name, ".."));
+}
+
+#define META_CHECK_NAME(field) do {						\
+	if (!pkg_repo_meta_valid_name(meta->field)) {				\
+		pkg_emit_error("repository meta has an invalid %s: '%s'",	\
+		    (#field), meta->field);					\
+		goto invalid;							\
+	}									\
+} while (0)
+
 #define META_EXTRACT_STRING(field) do { 						\
 	obj = ucl_object_find_key(top, (#field)); 					\
 	if (obj != NULL && obj->type == UCL_STRING) { 				\
@@ -343,13 +365,34 @@ pkg_repo_meta_parse(ucl_object_t *top, struct pkg_repo_meta **target, int versio
 		meta->extra_fields = ucl_object_copy(obj);
 	}
 
+	META_CHECK_NAME(conflicts);
+	META_CHECK_NAME(conflicts_archive);
+	META_CHECK_NAME(data);
+	META_CHECK_NAME(data_archive);
+	META_CHECK_NAME(digests);
+	META_CHECK_NAME(digests_archive);
+	META_CHECK_NAME(manifests);
+	META_CHECK_NAME(manifests_archive);
+	META_CHECK_NAME(filesite);
+	META_CHECK_NAME(filesdb);
+	META_CHECK_NAME(filesdb_archive);
+	META_CHECK_NAME(fulldb);
+	META_CHECK_NAME(fulldb_archive);
+
 	*target = meta;
 
 	ucl_object_unref(top);
 
 	return (EPKG_OK);
+
+invalid:
+	pkg_repo_meta_free(meta);
+	ucl_object_unref(top);
+
+	return (EPKG_FATAL);
 }
 
+#undef META_CHECK_NAME
 #undef META_EXTRACT_STRING
 
 static int
