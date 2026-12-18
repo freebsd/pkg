@@ -1,4 +1,6 @@
 Changes from 2.9.99.3 to 2.9.99.4
+- repo: an invalid signature is reported as a verification failure with
+  OpenSSL 4, which cannot verify the signatures of the oldest releases
 - update sqlite to 3.55.0
 
 Changes from 2.9.99.2 to 2.9.99.3
