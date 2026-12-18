@@ -13,7 +13,8 @@ tests_init \
 	invalid_data_keeps_catalog \
 	invalid_meta_uses_defaults \
 	invalid_meta_keeps_previous \
-	invalid_meta_file_name
+	invalid_meta_file_name \
+	invalid_signature_fails
 
 update_error_body() {
 
@@ -472,4 +473,44 @@ EOF
 		-e match:"repository meta has an invalid data: '../escape'" \
 		pkg -C ./pkg.conf update
 	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+}
+
+# A catalogue whose signature does not hold must fail the update: the
+# legacy catalogue it falls back to is to be verified as well, not found up
+# to date
+invalid_signature_fails_body()
+{
+	atf_check -o save:a.pub -e ignore pkg key --create a.key
+	atf_check -o save:b.pub -e ignore pkg key --create b.key
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	atf_check pkg create -M test.ucl
+	mkdir repo
+	mv test-1.pkg repo/
+	atf_check -o ignore pkg repo repo rsa:a.key
+
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: {
+		url: file://${TMPDIR}/repo
+		signature_type: pubkey
+		pubkey: ${TMPDIR}/b.pub
+	}
+}
+EOF
+	atf_check \
+		-o match:"Unable to update repository local" \
+		-o not-match:"up to date" \
+		-e match:"signature verification failure" \
+		-s exit:1 \
+		pkg -C ./pkg.conf update
+	atf_check -o empty -e ignore -s not-exit:0 \
+		pkg -C ./pkg.conf rquery -a "%n"
+
+	# With the right key, the catalogue is fetched
+	sed -i.bak 's|b.pub|a.pub|' pkg.conf
+	atf_check -o ignore pkg -C ./pkg.conf update
+	atf_check -o inline:"test\n" pkg -C ./pkg.conf rquery -a "%n"
 }
