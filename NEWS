@@ -1,3 +1,6 @@
+Changes from 2.9.99.3 to 2.9.99.4
+- update sqlite to 3.55.0
+
 Changes from 2.9.99.2 to 2.9.99.3
 - upgrade: a package which is held back to solve the problem tells which
   shared library and which package are the reason, instead of leaving the
