@@ -614,7 +614,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	sqlite3 *sqlite = NULL;
 	int cnt = 0;
 	time_t local_t, orig_mtime;
-	bool in_trans = false;
+	bool in_trans = false, filelist;
 	char *path = NULL;
 	FILE *f = NULL;
 	char *line = NULL;
@@ -629,6 +629,8 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 		*mtime = 0;
 
 	orig_mtime = *mtime;
+	filelist = pkg_object_bool(pkg_config_get("PKG_RWHICH_DATABASE")) &&
+	    repo->rwhich_database;
 
 	/* Fetch meta */
 	local_t = *mtime;
@@ -645,8 +647,15 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	prc.filesdb_fd = -1;
 
 	rc = pkg_repo_fetch_data_fd(repo, &prc);
-	if (rc == EPKG_UPTODATE)
+	if (rc == EPKG_UPTODATE) {
+		/*
+		 * The listing is otherwise only fetched along with a new
+		 * catalogue, which never comes if it was not wanted then.
+		 */
+		if (filelist && faccessat(repo->dfd, "files.db", F_OK, 0) == -1)
+			pkg_repo_save_filelist(repo, orig_mtime);
 		goto cleanup;
+	}
 
 	if (rc == EPKG_OK) {
 		f = fdopen(prc.data_fd, "r");
@@ -785,9 +794,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	 );
 
 	/* Fetch and save the packed file listing for rwhich queries */
-	if (rc == EPKG_OK &&
-	    pkg_object_bool(pkg_config_get("PKG_RWHICH_DATABASE")) &&
-	    repo->rwhich_database)
+	if (rc == EPKG_OK && filelist)
 		pkg_repo_save_filelist(repo, orig_mtime);
 
 cleanup:

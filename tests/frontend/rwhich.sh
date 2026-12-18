@@ -15,7 +15,9 @@ tests_init \
 	rwhich_glob_realpath \
 	rwhich_no_filelist \
 	rwhich_packed_format \
-	rwhich_fileless_repo
+	rwhich_fileless_repo \
+	rwhich_enabled_later \
+	rwhich_enabled_uptodate
 
 rwhich_basic_body() {
 	mkdir -p usr/local/bin usr/local/lib
@@ -487,6 +489,102 @@ EOF
 	atf_check \
 		-o match:"was not found in the repository catalogue" \
 		-s exit:1 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
+}
+
+rwhich_enabled_later_body() {
+	# The file database is enabled once the catalogue has already been
+	# fetched: it must be fetched even if its archive is not newer than
+	# the catalogue.
+	mkdir -p usr/local/bin
+	touch usr/local/bin/mybin
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	cat << EOF >> test.ucl
+files: {
+    ${TMPDIR}/usr/local/bin/mybin: "",
+}
+EOF
+	atf_check -s exit:0 pkg create -M test.ucl
+	atf_check -o ignore -s exit:0 pkg repo -l .
+
+	mkdir reposconf
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true,
+	rwhich_database: false
+}
+EOF
+	atf_check -o ignore -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+	atf_check -s exit:1 test -e repos/local/files.db
+
+	# Publish a new catalogue, the listing keeps an old mtime
+	sleep 1
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test2 test2 1 "${TMPDIR}"
+	atf_check -s exit:0 pkg create -M test2.ucl
+	atf_check -o ignore -s exit:0 pkg repo -l .
+	atf_check touch -t 202001010000 filesdb.pkg
+
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true,
+	rwhich_database: true
+}
+EOF
+	atf_check -o ignore -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+	atf_check \
+		-o match:"is provided by package test-1" \
+		-s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
+}
+
+rwhich_enabled_uptodate_body() {
+	# The file database is enabled while the catalogue is up to date: it
+	# must be fetched all the same.
+	mkdir -p usr/local/bin
+	touch usr/local/bin/mybin
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	cat << EOF >> test.ucl
+files: {
+    ${TMPDIR}/usr/local/bin/mybin: "",
+}
+EOF
+	atf_check -s exit:0 pkg create -M test.ucl
+	atf_check -o ignore -s exit:0 pkg repo -l .
+
+	mkdir reposconf
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true,
+	rwhich_database: false
+}
+EOF
+	atf_check -o ignore -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+	atf_check -s exit:1 test -e repos/local/files.db
+
+	cat << EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true,
+	rwhich_database: true
+}
+EOF
+	atf_check -o match:"up to date" -e empty -s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		    -o PKG_CACHEDIR="${TMPDIR}" update
+	atf_check \
+		-o match:"is provided by package test-1" \
+		-s exit:0 \
 		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
 		    -o PKG_CACHEDIR="${TMPDIR}" rwhich ${TMPDIR}/usr/local/bin/mybin
 }

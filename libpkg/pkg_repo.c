@@ -1021,9 +1021,11 @@ pkg_repo_fetch_filelist_fd(struct pkg_repo *repo, struct pkg_repo_content *prc)
 	fd = pkg_repo_fetch_remote_tmp(repo, repo->meta->filesdb_archive, "pkg",
 	    &prc->filemtime, &rc, true);
 	if (fd == -1) {
+		if (rc == EPKG_UPTODATE)
+			return (rc);
 		fd = pkg_repo_fetch_remote_tmp(repo, repo->meta->filesdb_archive,
 		    packing_format_to_string(repo->meta->packing_format),
-		    &prc->mtime, &rc, true);
+		    &prc->filemtime, &rc, true);
 		if (fd == -1)
 			return (EPKG_FATAL);
 	}
@@ -1089,15 +1091,17 @@ pkg_repo_save_filelist(struct pkg_repo *repo, time_t orig_mtime)
 	if (repo->meta->filesdb == NULL || repo->meta->filesdb_archive == NULL)
 		return (EPKG_FATAL);
 
+	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL)
+		return (EPKG_FATAL);
+
+	/* Without a local listing there is nothing to be up to date with */
+	if (faccessat(repo->dfd, "files.db", F_OK, 0) == -1)
+		prc.filemtime = 0;
+
 	/* Fetch the packed listing, verify its signature, extract it */
 	rc = pkg_repo_fetch_filelist_fd(repo, &prc);
 	if (rc != EPKG_OK)
 		return (rc);
-
-	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL) {
-		rc = EPKG_FATAL;
-		goto cleanup;
-	}
 
 	outfd = openat(repo->dfd, "files.db", O_CREAT|O_TRUNC|O_WRONLY, 0644);
 	if (outfd == -1) {
