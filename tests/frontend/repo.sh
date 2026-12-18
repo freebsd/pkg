@@ -10,7 +10,10 @@ tests_init \
 	repo_content \
 	repo_extra_fields \
 	repo_filelist_data \
-	repo_filelist_nofiles
+	repo_filelist_nofiles \
+	repo_hash_regenerate \
+	repo_hash_root \
+	repo_hash_dirname
 
 repo_v2_body() {
 	touch plop
@@ -264,4 +267,56 @@ EOF
 		-o not-match:'"files":' \
 		-o not-match:'"directories":' \
 		sh -c 'bsdtar -xf data.pkg -O - data'
+}
+
+# Create the package $1 in the repository $2 and hash the repository
+hash_add_pkg() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg $1 $1 1 "${TMPDIR}"
+	atf_check pkg create -M $1.ucl -o $2
+	atf_check -o ignore pkg repo --hash --symlink $2
+}
+
+# The packages of the repository $1 are recorded in its Hashed/, and can be
+# fetched
+hash_check_repo() {
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: { url : file://$1 }
+}
+EOF
+	atf_check \
+		-o match:'"repopath":"(\./)?Hashed/test-1~' \
+		-o not-match:"Hashed/Hashed" \
+		bsdtar -xOf $1/data.pkg data
+	atf_check -o ignore pkg -C ./pkg.conf update -f
+	atf_check -o ignore pkg -C ./pkg.conf fetch -y -a
+}
+
+# Hashing a repository again does not hash its packages twice
+repo_hash_regenerate_body() {
+	mkdir repo
+	hash_add_pkg test ${TMPDIR}/repo
+	hash_add_pkg other ${TMPDIR}/repo
+	hash_check_repo ${TMPDIR}/repo
+}
+
+# The repository may be stored in a directory named Hashed itself
+repo_hash_root_body() {
+	mkdir Hashed
+	hash_add_pkg test ${TMPDIR}/Hashed
+	hash_add_pkg other ${TMPDIR}/Hashed
+	atf_check -o match:"^test-1~" ls Hashed/Hashed
+	hash_check_repo ${TMPDIR}/Hashed
+}
+
+# Only the directories named Hashed are hash directories
+repo_hash_dirname_body() {
+	mkdir -p Hashed-repo/All
+	hash_add_pkg test ${TMPDIR}/Hashed-repo/All
+	atf_check -o match:"^test-1~" ls Hashed-repo/All/Hashed
+	atf_check -s exit:1 test -e Hashed
+	hash_check_repo ${TMPDIR}/Hashed-repo/All
 }
