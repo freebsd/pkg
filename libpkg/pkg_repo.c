@@ -900,14 +900,22 @@ pkg_repo_fetch_extract_to_fd(struct pkg_repo *repo, struct pkg_repo_content *prc
 	const char *tmpdir;
 	char tmp[MAXPATHLEN];
 	struct stat st;
+	time_t mtime;
 	int rc = EPKG_OK;
 
-	fd = pkg_repo_fetch_remote_tmp(repo, name, "pkg", &prc->mtime, &rc, false);
+	/*
+	 * The mtime of the archive is only recorded once it has been verified:
+	 * the caller falls back to another archive when this one is invalid,
+	 * which would otherwise be found up to date, as the archives of a
+	 * repository share their mtime.
+	 */
+	mtime = prc->mtime;
+	fd = pkg_repo_fetch_remote_tmp(repo, name, "pkg", &mtime, &rc, false);
 	if (fd == -1) {
 		if (rc == EPKG_UPTODATE)
 			return (rc);
 		fd = pkg_repo_fetch_remote_tmp(repo, name,
-		    packing_format_to_string(repo->meta->packing_format), &prc->mtime, &rc, false);
+		    packing_format_to_string(repo->meta->packing_format), &mtime, &rc, false);
 		if (fd == -1)
 			return (EPKG_FATAL);
 	}
@@ -937,6 +945,7 @@ pkg_repo_fetch_extract_to_fd(struct pkg_repo *repo, struct pkg_repo_content *prc
 		return (EPKG_FATAL);
 	}
 
+	prc->mtime = mtime;
 	if (out_len != NULL)
 		*out_len = st.st_size;
 

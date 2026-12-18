@@ -179,10 +179,11 @@ pubkey_mldsa_badkey_body() {
 		pkg repo fakerepo mldsa:repo.key
 	pubkey_repo_conf other.pub
 
-	# pkg update does not fail on a bad signature, it drops the catalogue.
+	# A bad signature fails the update, no catalogue is loaded.
 	atf_check \
-		-o ignore \
+		-o match:"Unable to update repository local" \
 		-e match:"Invalid signature" \
+		-s exit:1 \
 		pkg -o REPOS_DIR="${TMPDIR}" \
 		-o ${PKG_CACHEDIR}="${TMPDIR}" update
 
@@ -250,10 +251,11 @@ pubkey_slhdsa_badkey_body() {
 		pkg repo fakerepo slhdsa:repo.key
 	pubkey_repo_conf other.pub
 
-	# pkg update does not fail on a bad signature, it drops the catalogue.
+	# A bad signature fails the update, no catalogue is loaded.
 	atf_check \
-		-o ignore \
+		-o match:"Unable to update repository local" \
 		-e match:"Invalid signature" \
+		-s exit:1 \
 		pkg -o REPOS_DIR="${TMPDIR}" \
 		-o ${PKG_CACHEDIR}="${TMPDIR}" update
 
@@ -303,8 +305,9 @@ pubkey_slhdsa_wrongtype_body() {
 		pkg repo fakerepo slhdsa:repo.key
 	pubkey_repo_conf mldsa.pub
 	atf_check \
-		-o ignore \
+		-o match:"Unable to update repository local" \
 		-e match:"not an SLH-DSA public key" \
+		-s exit:1 \
 		pkg -o REPOS_DIR="${TMPDIR}" \
 		-o ${PKG_CACHEDIR}="${TMPDIR}" update
 }
