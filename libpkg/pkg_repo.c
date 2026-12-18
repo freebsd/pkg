@@ -1211,6 +1211,24 @@ pkg_repo_open(struct pkg_repo *repo)
 	return (EPKG_OK);
 }
 
+/* Whether the local meta of the repository can be loaded */
+static bool
+pkg_repo_meta_local_valid(struct pkg_repo *repo)
+{
+	struct pkg_repo_meta *meta;
+	int fd;
+	bool valid;
+
+	if ((fd = openat(repo->dfd, "meta", O_RDONLY|O_CLOEXEC)) == -1)
+		return (false);
+	valid = (pkg_repo_meta_load(fd, &meta) == EPKG_OK);
+	close(fd);
+	if (valid)
+		pkg_repo_meta_free(meta);
+
+	return (valid);
+}
+
 int
 pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 {
@@ -1218,48 +1236,61 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	const struct pkgsign_ctx *sctx;
 	struct stat st;
 	unsigned char *map = NULL;
-	int fd, metafd;
+	int remotefd = -1, localfd = -1;
 	int rc = EPKG_OK, ret;
 	hash_t *sc = NULL;
 	struct sig_cert *s;
 	struct pkg_repo_check_cbdata cbdata;
-	bool newscheme = false;
+	bool keep_local = false;
 
 	sctx = NULL;
 	if (repo->dfd == -1) {
 		if (pkg_repo_open(repo) == EPKG_FATAL)
 			return (EPKG_FATAL);
 	}
-	fd = pkg_repo_fetch_remote_tmp(repo, "meta", "conf", t, &rc, true);
-	if (fd != -1) {
-		newscheme = true;
-		metafd = fd;
-		fd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
-		if (fd == -1) {
-			close(metafd);
-			return (EPKG_FATAL);
+	remotefd = pkg_repo_fetch_remote_tmp(repo, "meta", "conf", t, &rc, true);
+	if (remotefd != -1) {
+		/*
+		 * Only replace the local meta once the new one is known to be
+		 * valid: until then, the previous one is kept if it is valid.
+		 */
+		if ((rc = pkg_repo_meta_load(remotefd, &nmeta)) != EPKG_OK) {
+			keep_local = pkg_repo_meta_local_valid(repo);
+			goto cleanup;
 		}
-		goto load_meta;
+		localfd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
+		if (localfd == -1) {
+			pkg_emit_errno("openat", "meta");
+			pkg_repo_meta_free(nmeta);
+			rc = EPKG_FATAL;
+			goto cleanup;
+		}
+		if (pkg_repo_meta_dump_fd(nmeta, localfd) != EPKG_OK) {
+			pkg_repo_meta_free(nmeta);
+			rc = EPKG_FATAL;
+			goto cleanup;
+		}
+		goto set_meta;
 	} else if (rc == EPKG_UPTODATE) {
 		return (EPKG_UPTODATE);
 	}
 
 	/* TODO: remove this backward compatibility some day */
-	fd = pkg_repo_fetch_remote_tmp(repo, "meta", "txz", t, &rc, false);
-	if (fd == -1)
+	remotefd = pkg_repo_fetch_remote_tmp(repo, "meta", "txz", t, &rc, false);
+	if (remotefd == -1)
 		return (rc);
 
-	metafd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
-	if (metafd == -1) {
-		close(fd);
-		return (EPKG_FATAL);
+	localfd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
+	if (localfd == -1) {
+		pkg_emit_errno("openat", "meta");
+		rc = EPKG_FATAL;
+		goto cleanup;
 	}
 
 	if (pkg_repo_signature_type(repo) == SIG_PUBKEY) {
-		if ((rc = pkg_repo_archive_extract_check_archive(fd, "meta", repo, metafd)) != EPKG_OK) {
-			close (fd);
-			return (rc);
-		}
+		if ((rc = pkg_repo_archive_extract_check_archive(remotefd,
+		    "meta", repo, localfd)) != EPKG_OK)
+			goto cleanup;
 		goto load_meta;
 	}
 
@@ -1269,36 +1300,35 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	 * a corresponding key from meta file.
 	 */
 
-	if ((rc = pkg_repo_archive_extract_archive(fd, "meta", repo,
-	    metafd, &sc, false, NULL)) != EPKG_OK) {
-		close(metafd);
-		unlinkat(repo->dfd, "meta", 0);
-		close (fd);
-		return (rc);
-	}
-	close(metafd);
-	close(fd);
+	if ((rc = pkg_repo_archive_extract_archive(remotefd, "meta", repo,
+	    localfd, &sc, false, NULL)) != EPKG_OK)
+		goto cleanup;
+	close(localfd);
+	localfd = -1;
 
 	if (repo->signature_type == SIG_FINGERPRINT && repo->trusted_fp == NULL) {
-		if (pkg_repo_load_fingerprints(repo) != EPKG_OK)
-			return (EPKG_FATAL);
+		if (pkg_repo_load_fingerprints(repo) != EPKG_OK) {
+			rc = EPKG_FATAL;
+			goto cleanup;
+		}
 	}
 
 	/* Map meta file for extracting pubkeys from it */
-	if ((metafd = openat(repo->dfd, "meta", O_RDONLY)) == -1) {
+	if ((localfd = openat(repo->dfd, "meta", O_RDONLY)) == -1) {
 		pkg_emit_errno("pkg_repo_fetch_meta", "cannot open meta fetched");
 		rc = EPKG_FATAL;
 		goto cleanup;
 	}
 
-	if (fstat(metafd, &st) == -1) {
+	if (fstat(localfd, &st) == -1) {
 		pkg_emit_errno("pkg_repo_fetch_meta", "cannot stat meta fetched");
 		rc = EPKG_FATAL;
 		goto cleanup;
 	}
 
-	map = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, metafd, 0);
+	map = mmap(NULL, st.st_size, PROT_READ, MAP_SHARED, localfd, 0);
 	if (map == MAP_FAILED) {
+		map = NULL;
 		pkg_emit_errno("pkg_repo_fetch_meta", "cannot mmap meta fetched");
 		rc = EPKG_FATAL;
 		goto cleanup;
@@ -1350,7 +1380,7 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 			}
 
 			ret = pkgsign_verify_cert(sctx, s->cert, s->certlen, s->sig, s->siglen,
-				metafd);
+				localfd);
 			if (ret == EPKG_OK && s->trusted) {
 				pkg_debug(1, "Signature verified with trusted fingerprint");
 				break;
@@ -1366,15 +1396,10 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	}
 
 load_meta:
-	if ((rc = pkg_repo_meta_load(metafd, &nmeta)) != EPKG_OK) {
-		if (map != NULL)
-			munmap(map, st.st_size);
+	if ((rc = pkg_repo_meta_load(localfd, &nmeta)) != EPKG_OK)
+		goto cleanup;
 
-		return (rc);
-	} else if (newscheme) {
-		pkg_repo_meta_dump_fd(nmeta, fd);
-	}
-
+set_meta:
 	if (repo->meta != NULL)
 		pkg_repo_meta_free(repo->meta);
 
@@ -1387,8 +1412,13 @@ cleanup:
 	if (sc != NULL)
 		pkg_repo_signatures_free(sc);
 
-	/* never leave a meta file that failed verification behind */
-	if (rc != EPKG_OK)
+	if (remotefd != -1)
+		close(remotefd);
+	if (localfd != -1)
+		close(localfd);
+
+	/* never leave a meta file that failed verification or loading behind */
+	if (rc != EPKG_OK && !keep_local)
 		unlinkat(repo->dfd, "meta", 0);
 
 	return (rc);
