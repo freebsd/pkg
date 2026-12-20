@@ -21,7 +21,11 @@ tests_init \
 	fetch_disabled_repo \
 	fetch_mirror_symlink \
 	fetch_deps_shlibs \
-	fetch_deps_provides
+	fetch_deps_provides \
+	fetch_file_repo_cached \
+	fetch_file_repo_in_cachedir \
+	fetch_only_file_repo_cached \
+	install_file_repo_in_place
 
 test_setup()
 {
@@ -322,3 +326,75 @@ EOF
 	atf_check test -f ${TEST_ROOT}/dest/zzz-1.0.pkg
 }
 
+
+# pkg fetch copies the packages of a file:// repository into the cache
+fetch_file_repo_cached_body()
+{
+	test_setup
+
+	atf_check \
+		-o save:${TEST_ROOT}/repo.before \
+		sh -c "cd ${REPO} && find . | LC_ALL=C sort"
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		pkg -C "${CONF}/pkg.conf" fetch -U -r test -y -d test
+	atf_check -s exit:0 test -f ${CACHE}/test-1.pkg
+	atf_check -s exit:0 test -f ${CACHE}/b-1.pkg
+	atf_check \
+		-o file:${TEST_ROOT}/repo.before \
+		sh -c "cd ${REPO} && find . | LC_ALL=C sort"
+}
+
+# unless they are in the cache directory already
+fetch_file_repo_in_cachedir_body()
+{
+	test_setup
+
+	atf_check \
+		-o save:${TEST_ROOT}/repo.before \
+		sh -c "cd ${REPO} && find . | LC_ALL=C sort"
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		env PKG_CACHEDIR=${REPO} pkg -C "${CONF}/pkg.conf" fetch -U -r test -y -d test
+	atf_check -o empty ls ${CACHE}
+	atf_check \
+		-o file:${TEST_ROOT}/repo.before \
+		sh -c "cd ${REPO} && find . | LC_ALL=C sort"
+}
+
+# pkg install -F and pkg upgrade -F copy them, too
+fetch_only_file_repo_cached_body()
+{
+	test_setup
+
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		pkg -C "${CONF}/pkg.conf" install -F -U -r test -y test
+	atf_check -s exit:0 test -f ${CACHE}/test-1.pkg
+	atf_check -s exit:0 test -f ${CACHE}/b-1.pkg
+	atf_check \
+		-o empty \
+		pkg -C "${CONF}/pkg.conf" query -a %n
+}
+
+# a regular install keeps using them in place
+install_file_repo_in_place_body()
+{
+	test_setup
+
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		pkg -C "${CONF}/pkg.conf" install -U -r test -y test
+	atf_check -o empty ls ${CACHE}
+	atf_check \
+		-o inline:"b\ntest\n" \
+		pkg -C "${CONF}/pkg.conf" query -a %n
+}
