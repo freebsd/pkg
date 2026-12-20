@@ -965,7 +965,7 @@ bad_option:
 }
 
 int
-analyse_query_string(char *qstr, struct query_flags *q_flags, const unsigned int q_flags_len, int *flags, char *multiline)
+analyse_query_string(char *qstr, const struct query_flags *q_flags, const unsigned int q_flags_len, int *flags, char *multiline)
 {
 	unsigned int i, j, k;
 	unsigned int valid_flag = 0;

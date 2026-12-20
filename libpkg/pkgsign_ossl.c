@@ -49,6 +49,8 @@
  * away.  The EVP_MD_meth_* functions used below were removed in OpenSSL
  * 4.0.
  */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 static EVP_MD *md_pkg_sha1;
 
 static EVP_MD *
@@ -66,6 +68,7 @@ EVP_md_pkg_sha1(void)
 	    pkg_checksum_type_size(PKG_HASH_TYPE_SHA256_HEX));
 	return (md_pkg_sha1);
 }
+#pragma GCC diagnostic pop
 #endif	/* OPENSSL_VERSION_NUMBER < 0x40000000L */
 #endif	/* OPENSSL_VERSION_NUMBER >= 0x10100000L */
 
@@ -86,7 +89,7 @@ _load_private_key(struct ossl_sign_ctx *keyinfo)
 		return (EPKG_FATAL);
 
 	keyinfo->key = PEM_read_PrivateKey(fp, 0, keyinfo->sctx.pw_cb,
-	    keyinfo->sctx.path);
+	    __DECONST(char *, keyinfo->sctx.path));
 	if (keyinfo->key == NULL) {
 		fclose(fp);
 		return (EPKG_FATAL);

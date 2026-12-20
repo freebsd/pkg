@@ -310,7 +310,7 @@ struct query_flags {
 void print_query(struct pkg *pkg, char *qstr, char multiline);
 int format_sql_condition(const char *str, sb_t *sqlcond,
 			 bool for_remote);
-int analyse_query_string(char *qstr, struct query_flags *q_flags,
+int analyse_query_string(char *qstr, const struct query_flags *q_flags,
 			 const unsigned int q_flags_len, int *flags,
 			 char *multiline);
 int password_cb(char *buf, int size, int rwflag, void *key);
