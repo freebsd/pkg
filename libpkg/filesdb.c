@@ -292,7 +292,7 @@ pkg_filesdb_pack(int list_fd, int out_fd)
 	FILE *fp;
 	char **dirs = NULL;
 	size_t ndirs = 0, i;
-	c_charv_t pkgnames = vec_init(), pkgvers = vec_init();
+	charv_t pkgnames = vec_init(), pkgvers = vec_init();
 	sb_t arena = sb_init();
 	fdbentv_t ents = vec_init();
 	fdbblockv_t blocks = vec_init();

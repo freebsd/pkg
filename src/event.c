@@ -197,7 +197,7 @@ job_status_begin(sb_t *msg)
 			nbdigits = count_digits(nbtodl ? nbtodl : nbactions);
 		sb_printf(msg, "[%*zu/%zu] ", (int)nbdigits, nbdone, (nbtodl) ? nbtodl : nbactions);
 	}
-	if (nbtodl > 0 && nbtodl == nbdone) {
+	if (nbtodl > 0 && (size_t)nbtodl == nbdone) {
 		nbtodl = 0;
 		nbdone = 0;
 	}

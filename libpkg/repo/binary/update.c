@@ -99,7 +99,7 @@ pkg_repo_binary_delete_conflicting(const char *origin, const char *version,
 	}
 	oversion = sqlite3_column_text(pkg_repo_binary_stmt_prstatement(REPO_VERSION), 0);
 	if (!forced) {
-		switch(pkg_version_cmp(oversion, version)) {
+		switch(pkg_version_cmp((const char *)oversion, version)) {
 		case -1:
 			pkg_emit_error("duplicate package origin: replacing older "
 					"version %s in repo with package %s",
