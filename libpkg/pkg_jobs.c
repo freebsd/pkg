@@ -1706,6 +1706,9 @@ jobs_solve_partial_upgrade(struct pkg_jobs *j)
 			if ((j->flags & PKG_FLAG_UPGRADE_VULNERABLE) == 0)
 				error_found = true;
 		}
+		/* The missing installed package was already reported. */
+		if (retcode == EPKG_NOTINSTALLED)
+			error_found = true;
 		if (retcode == EPKG_LOCKED) {
 			return (retcode);
 		}
