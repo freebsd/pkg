@@ -468,6 +468,12 @@ EOF
 	atf_check -o ignore pkg -C ./pkg.conf repo ./repo
 	atf_check -o ignore pkg -C ./pkg.conf update -f
 
+	atf_check -o ignore pkg -C ./pkg.conf install -Uny test
+	atf_check -o inline:"1\n" pkg query "%a" test
+
+	atf_check -o ignore pkg -C ./pkg.conf install -UFy test
+	atf_check -o inline:"1\n" pkg query "%a" test
+
 	# pkg install -y test: should toggle automatic from 1 to 0
 	atf_check \
 		-o not-match:"already installed" \
@@ -505,6 +511,12 @@ EOF
 
 	atf_check -o ignore pkg -C ./pkg.conf repo ./repo
 	atf_check -o ignore pkg -C ./pkg.conf update -f
+
+	atf_check -o ignore pkg -C ./pkg.conf install -UAny test
+	atf_check -o inline:"0\n" pkg query "%a" test
+
+	atf_check -o ignore pkg -C ./pkg.conf install -UAFy test
+	atf_check -o inline:"0\n" pkg query "%a" test
 
 	# pkg install -Ay test: should toggle automatic from 0 to 1
 	atf_check \
@@ -587,6 +599,11 @@ EOF
 
 	atf_check -o ignore pkg -C ./pkg.conf repo ./repo
 	atf_check -o ignore pkg -C ./pkg.conf update -f
+
+	atf_check -o match:"UPGRADED" -o not-match:"already installed" \
+		pkg -C ./pkg.conf install -UnAy newpkg base
+	atf_check -o inline:"1 0\n" pkg query "%v %a" base
+	atf_check -s exit:1 pkg info -e newpkg
 
 	# Install both with -Ay: base is upgraded, newpkg is new
 	atf_check \
