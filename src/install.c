@@ -296,11 +296,13 @@ exec_install(int argc, char **argv)
 		break;
 	}
 
-	if (done == 0 && rc) {
+	if (done == 0 && rc && nbactions == 0) {
 		bool want_automatic = (f & PKG_FLAG_AUTOMATIC) != 0;
 		bool suggested = false;
+		bool can_suggest = (f & (PKG_FLAG_DRY_RUN |
+		    PKG_FLAG_SKIP_INSTALL)) == 0;
 
-		for (int i = 0; i < argc; i++) {
+		for (int i = 0; can_suggest && i < argc; i++) {
 			struct pkgdb_it *lit;
 			struct pkg *lpkg = NULL;
 			bool automatic;
