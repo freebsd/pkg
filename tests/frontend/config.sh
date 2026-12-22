@@ -9,7 +9,8 @@ tests_init \
 	nameserver \
 	expansion \
 	expansion_override \
-	validate_shlib_provide_paths
+	validate_shlib_provide_paths \
+	object_option
 #	duplicate_pkgs_allowed \
 
 duplicate_pkgs_allowed_body() {
@@ -232,4 +233,18 @@ pkg: Cannot parse configuration file!
 		atf_check -e inline:"${ERROR}" -s exit:1 pkg -o $option=foo config $option
 		atf_check -e inline:"${ERROR}" -s exit:1 pkg -o $option=/bar/foo,foo config $option
 	done
+}
+
+object_option_body() {
+	atf_check -o inline:"b: 2\nc: 3\n" \
+		pkg -o PKG_ENV=b=1,b=2,,c=3, -C /dev/null config PKG_ENV
+	atf_check -o inline:"b: 2\n" \
+		-e inline:"pkg: Invalid entry 'a' in PKG_ENV, expecting key=value, ignoring\n" \
+		pkg -o PKG_ENV=a,b=2 -C /dev/null config PKG_ENV
+	atf_check -o inline:"b: 2\n" \
+		-e inline:"pkg: Invalid entry '=x' in PKG_ENV, expecting key=value, ignoring\n" \
+		pkg -o PKG_ENV==x,b=2 -C /dev/null config PKG_ENV
+	atf_check -o ignore \
+		-e inline:"pkg: Invalid entry 'a' in PKG_ENV, expecting key=value, ignoring\n" \
+		pkg -o PKG_ENV=a,b=2 -C /dev/null -vv
 }

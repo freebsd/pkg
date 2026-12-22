@@ -1024,6 +1024,37 @@ pkg_init(const char *path, const char *reposdir)
 	return (pkg_ini(path, reposdir, 0));
 }
 
+/*
+ * Parse a "key1=value1,key2=value2" list into a ucl object, an entry
+ * without '=' is reported and ignored.
+ */
+static ucl_object_t *
+parse_kv_list(const char *name, const char *val)
+{
+	ucl_object_t *o = ucl_object_typed_new(UCL_OBJECT);
+	const char *walk = val, *end, *eq;
+
+	for (;;) {
+		end = strchrnul(walk, ',');
+		eq = memchr(walk, '=', end - walk);
+		if (eq == NULL || eq == walk) {
+			if (end != walk)
+				pkg_emit_error("Invalid entry '%.*s' in %s, "
+				    "expecting key=value, ignoring",
+				    (int)(end - walk), walk, name);
+		} else {
+			ucl_object_replace_key(o,
+			    ucl_object_fromstring_common(eq + 1,
+			    end - eq - 1, UCL_STRING_TRIM),
+			    walk, eq - walk, true);
+		}
+		if (*end == '\0')
+			break;
+		walk = end + 1;
+	}
+	return (o);
+}
+
 static const char *
 type_to_string(int type)
 {
@@ -1231,7 +1262,7 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	struct ucl_parser *p = NULL;
 	size_t i;
 	const char *val = NULL;
-	const char *buf, *walk, *value, *key, *k;
+	const char *buf, *walk, *key;
 	const char *evkey = NULL;
 	const char *nsname = NULL;
 	const char *useragent = NULL;
@@ -1248,7 +1279,6 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	int err = EPKG_OK;
 	int64_t num;
 
-	k = NULL;
 	o = NULL;
 	if (ctx.rootfd == -1 && (ctx.rootfd = open("/", O_DIRECTORY|O_RDONLY|O_CLOEXEC)) < 0) {
 		pkg_emit_error("Unable to open /");
@@ -1332,36 +1362,9 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 			    c[i].key, strlen(c[i].key), false);
 			break;
 		case PKG_OBJECT:
-			obj = ucl_object_typed_new(UCL_OBJECT);
-			if (c[i].def != NULL) {
-				walk = buf = c[i].def;
-				while ((buf = strchr(buf, ',')) != NULL) {
-					key = walk;
-					value = walk;
-					while (*value != ',') {
-						if (*value == '=')
-							break;
-						value++;
-					}
-					ucl_object_insert_key(obj,
-					    ucl_object_fromstring_common(value + 1, buf - value - 1, UCL_STRING_TRIM),
-					    key, value - key, false);
-					buf++;
-					walk = buf;
-				}
-				key = walk;
-				value = walk;
-				while (*value != ',') {
-					if (*value == '=')
-						break;
-					value++;
-				}
-				if (o == NULL)
-					o = ucl_object_typed_new(UCL_OBJECT);
-				ucl_object_insert_key(o,
-				    ucl_object_fromstring_common(value + 1, strlen(value + 1), UCL_STRING_TRIM),
-				    key, value - key, false);
-			}
+			obj = c[i].def != NULL ?
+			    parse_kv_list(c[i].key, c[i].def) :
+			    ucl_object_typed_new(UCL_OBJECT);
 			ucl_object_insert_key(config, obj,
 			    c[i].key, strlen(c[i].key), false);
 			break;
@@ -1499,32 +1502,7 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 			}
 			break;
 		case UCL_OBJECT:
-			o = ucl_object_typed_new(UCL_OBJECT);
-			walk = buf = val;
-			while ((buf = strchr(buf, ',')) != NULL) {
-				k = walk;
-				value = walk;
-				while (*value != ',') {
-					if (*value == '=')
-						break;
-					value++;
-				}
-				ucl_object_insert_key(o,
-				    ucl_object_fromstring_common(value + 1, buf - value - 1, UCL_STRING_TRIM),
-				    k, value - k, false);
-				buf++;
-				walk = buf;
-			}
-			k = walk;
-			value = walk;
-			while (*value != '\0') {
-				if (*value == '=')
-					break;
-				value++;
-			}
-			ucl_object_insert_key(o,
-			    ucl_object_fromstring_common(value + 1, strlen(value + 1), UCL_STRING_TRIM),
-			    k, value - k, false);
+			o = parse_kv_list(key, val);
 			break;
 		case UCL_ARRAY:
 			o = ucl_object_typed_new(UCL_ARRAY);
