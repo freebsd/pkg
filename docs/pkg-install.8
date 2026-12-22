@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd July 7, 2024
+.Dd December 22, 2026
 .Dt PKG-INSTALL 8
 .Os
 .Sh NAME
@@ -23,14 +23,14 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl AfIMnFNqRXUy
-.Op Fl r Ar reponame ...
+.Op Fl r Ar reponame Ns Op , Ns ...
 .Op Fl Cgix
 .Ar <pkg-origin|pkg-name|pkg-name-version> ...
 .Pp
 .Nm
 .Op Cm --{automatic,force,no-scripts,ignore-missing,ignore-unavailable,register-only,autoremove}
 .Op Cm --{dry-run,fetch-only,quiet,recursive,no-repo-update,yes,no-remove}
-.Op Cm --repository Ar reponame ...
+.Op Cm --repository Ar reponame Ns Op , Ns ...
 .Op Cm --{case-sensitive,glob,case-insensitive,regex}
 .Ar <pkg-origin|pkg-name|pkg-name-version> ...
 .Sh DESCRIPTION
@@ -192,8 +192,10 @@ When used with
 reinstalls any packages that require the given package.
 .It Fl r Ar reponame , Cm --repository Ar reponame
 Install packages from only the named repository.
-This option can be specified multiple times to use several repositories.
-Packages will be fetched from the named repositories only, irrespective of the configured
+Multiple repositories can be given either as a comma-separated list or
+as multiple instances of this option.
+Packages will be fetched from the named repositories only,
+irrespective of the configured
 .Dq enabled
 status from
 .Pa repo.conf .

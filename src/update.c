@@ -168,7 +168,8 @@ exec_update(int argc, char **argv)
 {
 	int		 ret;
 	int		 ch;
-	c_charv_t 	reponames = vec_init();
+	char		*reponame;
+	c_charv_t 	 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "force",	no_argument,		NULL,	'f' },
@@ -186,7 +187,10 @@ exec_update(int argc, char **argv)
 			quiet = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		default:
 			usage_update();

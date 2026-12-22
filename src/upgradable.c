@@ -74,6 +74,7 @@ exec_upgradable(int argc, char **argv)
 {
 	struct pkgdb	*db = NULL;
 	match_t		 match = MATCH_EXACT;
+	char		*reponame;
 	c_charv_t	 reponames = vec_init();
 	int		 ch, cnt = 0;
 	bool		 force = false;
@@ -108,7 +109,10 @@ exec_upgradable(int argc, char **argv)
 			quiet = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'U':
 			auto_update = false;

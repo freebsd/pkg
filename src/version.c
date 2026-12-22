@@ -792,7 +792,8 @@ exec_version(int argc, char **argv)
 	match_t		 match = MATCH_ALL;
 	char		*pattern = NULL;
 	int		 ch;
-	c_charv_t	reponames = vec_init();
+	char		*reponame;
+	c_charv_t	 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "case-sensitive",	no_argument,		NULL,	'C' },
@@ -871,7 +872,10 @@ exec_version(int argc, char **argv)
 			break;
 		case 'r':
 			opt |= VERSION_SOURCE_REMOTE;
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'T':
 			opt |= VERSION_TESTPATTERN;

@@ -66,7 +66,8 @@ exec_fetch(int argc, char **argv)
 	unsigned	 mode;
 	match_t		 match = MATCH_EXACT;
 	pkg_flags	 f = PKG_FLAG_NONE;
-	c_charv_t	reponames = vec_init();
+	char		*reponame;
+	c_charv_t	 reponames = vec_init();
 
 	if (getenv("PKG_REPO_SYMLINK") != NULL)
 		f |= PKG_FLAG_FETCH_SYMLINK;
@@ -109,7 +110,10 @@ exec_fetch(int argc, char **argv)
 			quiet = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 's':
 			f |= PKG_FLAG_FETCH_SYMLINK;

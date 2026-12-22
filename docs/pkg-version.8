@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd July 7, 2024
+.Dd December 22, 2026
 .Dt PKG-VERSION 8
 .Os
 .Sh NAME
@@ -27,7 +27,7 @@
 .Op Fl l Ar limchar
 .Op Fl L Ar limchar
 .Op Fl Cegix Ar pattern
-.Op Fl r Ar reponame ...
+.Op Fl r Ar reponame Ns Op , Ns ...
 .Op Fl O Ar origin | Fl n Ar pkgname
 .Op Ar index
 .Nm
@@ -41,7 +41,7 @@
 .Op Fl -like Ar limchar
 .Op Fl -not-like Ar limchar
 .Op Fl -{case-sensitive,exact,glob,case-insensitive,regex} Ar pattern
-.Op Fl -repository Ar reponame ...
+.Op Fl -repository Ar reponame Ns Op , Ns ...
 .Op Fl -match-origin Ar origin
 .Op Ar index
 .Nm
@@ -167,8 +167,10 @@ Otherwise they are silently ignored.
 .It Fl r Ar reponame , Fl -repository Ar reponame
 Compare installed package versions to packages available from the
 named repository only.
-This option can be specified multiple times to use several repositories.
-Packages will be compared against the named repositories only, irrespective of the configured
+Multiple repositories can be given either as a comma-separated list or
+as multiple instances of this option.
+Packages will be compared against the named repositories only,
+irrespective of the configured
 .Dq enabled
 status from
 .Pa repo.conf .

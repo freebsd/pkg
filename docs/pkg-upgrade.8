@@ -1,4 +1,4 @@
-.\"
+\"
 .\" FreeBSD pkg - a next generation package for the installation and
 .\" maintenance of non-core utilities.
 .\"
@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd July 7, 2024
+.Dd December 22, 2026
 .Dt PKG-UPGRADE 8
 .Os
 .Sh NAME
@@ -23,14 +23,14 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl fInFNqUy
-.Op Fl r Ar reponame ...
+.Op Fl r Ar reponame Ns Op , Ns ...
 .Op Fl Cgix
 .Op Ar <pkg-origin|pkg-name|pkg-name-version> ...
 .Pp
 .Nm
 .Op Cm --{force,no-scripts,dry-run,fetch-only,autoremove,no-remove}
 .Op Cm --{quiet,no-repo-update,yes}
-.Op Cm --repository Ar reponame ...
+.Op Cm --repository Ar reponame Ns Op , Ns ...
 .Op Cm --{case-sensitive,glob,case-insensitive,regex}
 .Op Ar <pkg-origin|pkg-name|pkg-name-version> ...
 .Sh DESCRIPTION
@@ -200,8 +200,10 @@ Force quiet output, except when
 is used, where a summary of the work list is always displayed.
 .It Fl r Ar reponame , Cm --repository Ar reponame
 Install packages from only the named repository.
-This option can be specified multiple times to use several repositories.
-Packages will be fetched from the named repositories only, irrespective of the configured
+Multiple repositories can be given either as a comma-separated list or
+as multiple instances of this option.
+Packages will be fetched from the named repositories only,
+irrespective of the configured
 .Dq enabled
 status from
 .Pa repo.conf .

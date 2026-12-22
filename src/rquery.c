@@ -122,7 +122,8 @@ exec_rquery(int argc, char **argv)
 	bool			 onematched = false;
 	bool			 old_quiet;
 	bool			 index_output = false;
-	c_charv_t		reponames = vec_init();
+	char			*reponame;
+	c_charv_t		 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "all",		no_argument,		NULL,	'a' },
@@ -160,7 +161,10 @@ exec_rquery(int argc, char **argv)
 			index_output = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'U':
 			auto_update = false;
