@@ -434,6 +434,16 @@ ssh_write(void *data, const char *buf, int l)
 	struct pkg_repo *repo = (struct pkg_repo *)data;
 	struct iovec iov;
 
+	/*
+	 * musl flushes a stream from fopencookie() by writing an empty buffer,
+	 * which probably shouldn't be leaking down into the write callback.  A
+	 * patch has been submitted, and we might be able to remove this at
+	 * some point.
+	 *   See also: https://www.openwall.com/lists/musl/2026/12/22/7
+	 */
+	if (l == 0)
+		return (0);
+
 	iov.iov_base = __DECONST(char *, buf);
 	iov.iov_len = l;
 
