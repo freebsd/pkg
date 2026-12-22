@@ -248,7 +248,8 @@ exec_upgrade(int argc, char **argv)
 	bool	rc = true;
 	bool	autoremove_flag = false;
 	pkg_flags	 f = PKG_FLAG_NONE | PKG_FLAG_PKG_VERSION_TEST;
-	c_charv_t	reponames = vec_init();
+	char		*reponame;
+	c_charv_t	 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "autoremove",		no_argument,		&autoremove,	1 },
@@ -303,7 +304,10 @@ exec_upgrade(int argc, char **argv)
 			quiet = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'U':
 			auto_update = false;

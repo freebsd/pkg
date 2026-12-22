@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd April 17, 2026
+.Dd December 22, 2026
 .Dt PKG-RQUERY 8
 .Os
 .Sh NAME
@@ -26,13 +26,13 @@
 .Ar pkg-name
 .Nm
 .Op Fl aU
-.Op Fl r Ar reponame ...
+.Op Fl r Ar reponame Ns Op , Ns ...
 .Fl I Ns | Ns Ar query-format
 .Nm
 .Op Fl U
 .Op Fl Cgix
 .Op Fl e Ar evaluation-condition
-.Op Fl r Ar reponame ...
+.Op Fl r Ar reponame Ns Op , Ns ...
 .Fl I Ns | Ns Ar query-format
 .Ar pattern ...
 .Sh DESCRIPTION
@@ -86,8 +86,10 @@ Only the first query format (including the
 option) on the command line will be interpreted.
 .It Fl r Ar reponame , Fl -repository Ar reponame
 Query for data about packages from only the named repository.
-This option can be specified multiple times to use several repositories.
-Data will be queried from the named repositories only, irrespective of the configured
+Multiple repositories can be given either as a comma-separated list or
+as multiple instances of this option.
+Data will be queried from the named repositories only, irrespective of
+the configured
 .Dq enabled
 status from
 .Pa repo.conf .

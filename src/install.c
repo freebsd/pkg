@@ -75,7 +75,8 @@ exec_install(int argc, char **argv)
 	bool		 autoremove_flag = false;
 	match_t		 match = MATCH_EXACT;
 	pkg_flags	 f = PKG_FLAG_NONE | PKG_FLAG_PKG_VERSION_TEST;
-	c_charv_t	reponames = vec_init();
+	char		*reponame;
+	c_charv_t	 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "automatic",		no_argument,		NULL,	'A' },
@@ -152,7 +153,10 @@ exec_install(int argc, char **argv)
 			quiet = true;
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'R':
 			f |= PKG_FLAG_RECURSIVE;

@@ -299,7 +299,8 @@ exec_search(int argc, char **argv)
 	struct pkg	*pkg = NULL;
 	bool		 atleastone = false;
 	bool		 old_quiet;
-	c_charv_t	reponames = vec_init();
+	char		*reponame;
+	c_charv_t	 reponames = vec_init();
 
 	struct option longopts[] = {
 		{ "case-sensitive",	no_argument,		NULL,	'C' },
@@ -369,7 +370,10 @@ exec_search(int argc, char **argv)
 			opt |= modifier_opt(optarg);
 			break;
 		case 'r':
-			vec_push(&reponames, optarg);
+			for (reponame = strtok(optarg, ",");
+			     reponame != NULL;
+			     reponame = strtok(NULL, ","))
+				vec_push(&reponames, reponame);
 			break;
 		case 'R':
 			opt = INFO_RAW;
