@@ -30,6 +30,7 @@ TESTS=	\
 	rcscripts \
 	fetch_file \
 	fetch_http \
+	fetch_tcp \
 	reaper \
 	sb \
 	stringset
@@ -162,6 +163,7 @@ pkg_repo_meta_OBJS=	lib/pkg_repo_meta.o
 rcscripts_OBJS=	lib/rcscripts.o
 fetch_file_OBJS=	lib/fetch_file.o
 fetch_http_OBJS=	lib/fetch_http.o
+fetch_tcp_OBJS=	lib/fetch_tcp.o
 reaper_OBJS=	lib/reaper.o
 sb_OBJS=	lib/sb.o
 stringset_OBJS=	lib/stringset.o
@@ -196,6 +198,7 @@ SRCS=	\
 	$(rcscripts_OBJS:.o=.c) \
 	$(fetch_file_OBJS:.o=.c) \
 	$(fetch_http_OBJS:.o=.c) \
+	$(fetch_tcp_OBJS:.o=.c) \
 	$(reaper_OBJS:.o=.c) \
 	$(sb_OBJS:.o=.c) \
 	$(stringset_OBJS:.o=.c)
