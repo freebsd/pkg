@@ -341,7 +341,7 @@ resume_server_stop(struct http_server *srv)
  * bytes are already there, from a resume test server.
  */
 static int
-resume_fetch(int flags, char *dest, size_t fetched, int64_t size)
+resume_fetch(int flags, const char *dest, size_t fetched, int64_t size)
 {
 	struct http_server srv;
 	char url[MAXPATHLEN];
