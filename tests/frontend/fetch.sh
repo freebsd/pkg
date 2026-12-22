@@ -21,6 +21,8 @@ tests_init \
 	fetch_disabled_repo \
 	fetch_mirror_resume \
 	fetch_mirror_symlink \
+	fetch_mirror_verify \
+	fetch_nothing_to_download \
 	fetch_deps_shlibs \
 	fetch_deps_provides
 
@@ -246,6 +248,31 @@ EOF
 	atf_check -o match:"^Hashed/test-1~" \
 		readlink ${TEST_ROOT}/Hashed-mirror/test-1.pkg
 	atf_check -o inline:"keep\n" cat ${TEST_ROOT}/test-1.pkg
+}
+
+# Packages already fetched are verified even when nothing is left to
+# download: one of the right size but altered is fetched again
+fetch_mirror_verify_body()
+{
+	local f=${TEST_ROOT}/mirror/test-1.pkg
+
+	test_setup
+	atf_check mkdir ${TEST_ROOT}/mirror
+	head -c $(($(wc -c < ${REPO}/test-1.pkg))) /dev/zero > ${f}
+	atf_check -o ignore -e match:"checksum mismatch" \
+		pkg -C "${CONF}/pkg.conf" fetch -y -o ${TEST_ROOT}/mirror test
+	atf_check cmp ${f} ${REPO}/test-1.pkg
+}
+
+# With nothing to download, as from a file:// repository, the packages are
+# only verified: the cache directory is neither needed nor created
+fetch_nothing_to_download_body()
+{
+	test_setup
+	atf_check rmdir ${CACHE}
+	atf_check -o ignore -e empty \
+		pkg -C "${CONF}/pkg.conf" fetch -U -y test
+	atf_check test ! -e ${CACHE}
 }
 
 # Dependencies are not only the declared ones: a package pulled in because

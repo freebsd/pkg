@@ -2533,31 +2533,32 @@ pkg_jobs_fetch(struct pkg_jobs *j)
 		}
 	}
 
-	if (dlsize == 0)
-		return (EPKG_OK);
-
-	for (;;) {
-		if (statvfs(cachedir, &fs) == 0) break;
-		if (errno == EINTR) continue;
-		if (errno == ENOENT) {
-			if (pkg_mkdirs(cachedir) != EPKG_OK) return EPKG_FATAL;
-			continue;
+	/* With nothing to download, the packages are still verified below */
+	if (dlsize > 0) {
+		for (;;) {
+			if (statvfs(cachedir, &fs) == 0) break;
+			if (errno == EINTR) continue;
+			if (errno == ENOENT) {
+				if (pkg_mkdirs(cachedir) != EPKG_OK)
+					return EPKG_FATAL;
+				continue;
+			}
+			pkg_emit_errno("statvfs", cachedir);
+			return EPKG_FATAL;
 		}
-		pkg_emit_errno("statvfs", cachedir);
-		return EPKG_FATAL;
-	}
-	fs_avail = fs.f_frsize * (int64_t)fs.f_bavail;
+		fs_avail = fs.f_frsize * (int64_t)fs.f_bavail;
 
-	if (fs_avail != -1 && dlsize > fs_avail) {
-		char dlsz[9], fsz[9];
+		if (fs_avail != -1 && dlsize > fs_avail) {
+			char dlsz[9], fsz[9];
 
-		humanize_number(dlsz, sizeof(dlsz), dlsize, "B",
-		    HN_AUTOSCALE, HN_IEC_PREFIXES);
-		humanize_number(fsz, sizeof(fsz), fs_avail, "B",
-		    HN_AUTOSCALE, HN_IEC_PREFIXES);
-		pkg_emit_error("Not enough space in %s, needed %s available %s",
-		    cachedir, dlsz, fsz);
-		return (EPKG_FATAL);
+			humanize_number(dlsz, sizeof(dlsz), dlsize, "B",
+			    HN_AUTOSCALE, HN_IEC_PREFIXES);
+			humanize_number(fsz, sizeof(fsz), fs_avail, "B",
+			    HN_AUTOSCALE, HN_IEC_PREFIXES);
+			pkg_emit_error("Not enough space in %s, needed %s "
+			    "available %s", cachedir, dlsz, fsz);
+			return (EPKG_FATAL);
+		}
 	}
 
 	if ((j->flags & PKG_FLAG_DRY_RUN) == PKG_FLAG_DRY_RUN)
