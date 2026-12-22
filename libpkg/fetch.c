@@ -161,8 +161,8 @@ pkg_fetch_file_tmp(struct pkg_repo *repo, const char *url, char *dest,
 }
 
 int
-pkg_fetch_file(struct pkg_repo *repo, const char *url, char *dest, time_t t,
-    ssize_t offset, int64_t size)
+pkg_fetch_file(struct pkg_repo *repo, const char *url, const char *dest,
+    time_t t, ssize_t offset, int64_t size)
 {
 	int fd = -1;
 	int retcode = EPKG_FATAL;
