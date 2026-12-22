@@ -19,6 +19,7 @@ tests_init \
 	fetch_missing_file \
 	fetch_missing_dep_file \
 	fetch_disabled_repo \
+	fetch_mirror_resume \
 	fetch_mirror_symlink \
 	fetch_deps_shlibs \
 	fetch_deps_provides
@@ -196,6 +197,20 @@ EOF
 		-e empty \
 		-s exit:0 \
 		pkg -C "${CONF}/pkg.conf" fetch -U -r disabled_repo -y test
+}
+
+# A transfer resumes where it stopped, rather than appending the package
+# from its beginning and failing its checksum
+fetch_mirror_resume_body()
+{
+	local f=${TEST_ROOT}/mirror/test-1.pkg
+
+	test_setup
+	atf_check mkdir ${TEST_ROOT}/mirror
+	head -c 100 ${REPO}/test-1.pkg > ${f}
+	atf_check -o ignore -e empty \
+		pkg -C "${CONF}/pkg.conf" fetch -y -o ${TEST_ROOT}/mirror test
+	atf_check cmp ${f} ${REPO}/test-1.pkg
 }
 
 # Mirroring a repository whose packages are stored in Hashed/: the links

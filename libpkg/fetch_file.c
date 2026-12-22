@@ -102,6 +102,11 @@ file_open(struct pkg_repo *repo, struct fetch_item *fi)
 	repo->fh = fopen(u, "re");
 	if (repo->fh == NULL)
 		return (EPKG_FATAL);
+	/* Resume past what was already fetched */
+	if (fi->offset > 0 && fseeko(repo->fh, fi->offset, SEEK_SET) == -1) {
+		pkg_emit_errno("fseeko", u);
+		return (EPKG_FATAL);
+	}
 	fi->mtime = st.st_mtime;
 	return (EPKG_OK);
 }
