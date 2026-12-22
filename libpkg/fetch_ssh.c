@@ -474,26 +474,15 @@ ssh_read(void *data, char *buf, int len)
 		timeout.tv_sec += repo->fetcher->timeout;
 	}
 
-	deltams = -1;
 	memset(&pfd, 0, sizeof pfd);
 	pfd.fd = repo->sshio.in;
 	pfd.events = POLLIN | POLLERR;
 
 	for (;;) {
-		rlen = read(pfd.fd, buf, len);
-		pkg_dbg(PKG_DBG_FETCH, 1, "SSH> read %jd", (intmax_t)rlen);
-		if (rlen >= 0) {
-			break;
-		} else if (rlen == -1) {
-			if (errno == EINTR)
-				continue;
-			if (errno != EAGAIN) {
-				pkg_emit_errno("timeout", "ssh");
-				return (-1);
-			}
-		}
-
-		/* only EAGAIN should get here */
+		/*
+		 * With a timeout, wait for something to read first: a blocking
+		 * connection, as over tcp://, never reports EAGAIN.
+		 */
 		if (repo->fetcher->timeout > 0) {
 			clock_gettime(CLOCK_REALTIME, &now);
 			if (!timespeccmp(&timeout, &now, >)) {
@@ -503,18 +492,36 @@ ssh_read(void *data, char *buf, int len)
 			timespecsub(&timeout, &now, &delta);
 			deltams = delta.tv_sec * 1000 +
 			    delta.tv_nsec / 1000000;
+
+			pfd.revents = 0;
+			pkg_dbg(PKG_DBG_FETCH, 2, "SSH> begin poll()");
+			if (poll(&pfd, 1, deltams) < 0) {
+				if (errno == EINTR)
+					continue;
+				return (-1);
+			}
+			pkg_dbg(PKG_DBG_FETCH, 2, "SSH> end poll()");
+			if (pfd.revents == 0)
+				continue;
 		}
 
-		errno = 0;
-		pfd.revents = 0;
-		pkg_dbg(PKG_DBG_FETCH, 2, "SSH> begin poll()");
-		if (poll(&pfd, 1, deltams) < 0) {
-			if (errno == EINTR)
-				continue;
+		rlen = read(pfd.fd, buf, len);
+		pkg_dbg(PKG_DBG_FETCH, 1, "SSH> read %jd", (intmax_t)rlen);
+		if (rlen >= 0)
+			break;
+		if (errno == EINTR)
+			continue;
+		if (errno != EAGAIN) {
+			pkg_emit_errno("timeout", "ssh");
 			return (-1);
 		}
-		pkg_dbg(PKG_DBG_FETCH, 2, "SSH> end poll()");
 
+		/* Without a timeout, wait for a non-blocking connection */
+		if (repo->fetcher->timeout <= 0) {
+			pfd.revents = 0;
+			if (poll(&pfd, 1, -1) < 0 && errno != EINTR)
+				return (-1);
+		}
 	}
 
 	pkg_dbg(PKG_DBG_FETCH, 1, "SSH> have read %jd bytes", (intmax_t)rlen);

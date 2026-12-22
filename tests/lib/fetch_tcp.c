@@ -95,9 +95,12 @@ sshserve(int listen_fd)
 	}
 }
 
+/* The reply of a server which never answers */
+static const char noreply[] = "";
+
 /*
- * Greet a single connection, then answer its first request with reply, or
- * by closing the connection when reply is NULL.
+ * Greet a single connection, then answer its first request with reply, by
+ * closing the connection when reply is NULL, or never when it is noreply.
  */
 static void
 brokenserve(int listen_fd, const char *reply)
@@ -111,6 +114,9 @@ brokenserve(int listen_fd, const char *reply)
 	dprintf(cfd, "ok: pkg test\n");
 	if (read(cfd, req, sizeof(req)) <= 0)
 		_exit(1);
+	if (reply == noreply)
+		for (;;)
+			pause();
 	if (reply != NULL)
 		dprintf(cfd, "%s", reply);
 	close(cfd);
@@ -128,8 +134,11 @@ server_start(bool broken, const char *reply)
 	int listen_fd;
 
 	signal(SIGPIPE, SIG_IGN);
-	/* A client waiting for what never comes fails rather than hangs */
-	ATF_REQUIRE_EQ(0, setenv("FETCH_TIMEOUT", "5", 1));
+	/*
+	 * A client waiting for what never comes fails rather than hangs,
+	 * sooner when a test sets its own timeout
+	 */
+	ATF_REQUIRE_EQ(0, setenv("FETCH_TIMEOUT", "5", 0));
 	ATF_REQUIRE_EQ(EPKG_OK, pkg_ini(NULL, NULL, 0));
 	listen_fd = tcp_listen(&srv.port);
 
@@ -208,6 +217,7 @@ ATF_TC_WITHOUT_HEAD(tcp_bad_reply);
 ATF_TC_WITHOUT_HEAD(tcp_fetch);
 ATF_TC_WITHOUT_HEAD(tcp_lost);
 ATF_TC_WITHOUT_HEAD(tcp_resume);
+ATF_TC(tcp_timeout);
 ATF_TC_WITHOUT_HEAD(tcp_too_big);
 
 /* A reply which is neither "ok:" nor "ko:" fails the fetch */
@@ -268,6 +278,22 @@ ATF_TC_BODY(tcp_resume, tc)
 }
 
 /*
+ * A server which stops answering fails the fetch once the timeout expires,
+ * though the connection is a blocking one.
+ */
+ATF_TC_HEAD(tcp_timeout, tc)
+{
+	/* Fail rather than hang with the timeout ignored */
+	atf_tc_set_md_var(tc, "timeout", "30");
+}
+
+ATF_TC_BODY(tcp_timeout, tc)
+{
+	ATF_REQUIRE_EQ(0, setenv("FETCH_TIMEOUT", "1", 1));
+	broken_fetch(noreply);
+}
+
+/*
  * A file bigger than expected is not fetched, and the next one is fetched
  * whole.
  */
@@ -299,6 +325,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, tcp_fetch);
 	ATF_TP_ADD_TC(tp, tcp_lost);
 	ATF_TP_ADD_TC(tp, tcp_resume);
+	ATF_TP_ADD_TC(tp, tcp_timeout);
 	ATF_TP_ADD_TC(tp, tcp_too_big);
 
 	return (atf_no_error());
