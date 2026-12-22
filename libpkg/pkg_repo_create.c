@@ -763,8 +763,8 @@ pkg_repo_pack_filelist(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 		return (EPKG_FATAL);
 	}
 
-	if (packing_init(&pack, archive, prc->meta->packing_format, -1, 0,
-	    (time_t)-1, true) != EPKG_OK) {
+	if (packing_init(&pack, archive, prc->meta->packing_format, -1,
+	    ctx.compression_threads, (time_t)-1, true) != EPKG_OK) {
 		unlink(db);
 		return (EPKG_FATAL);
 	}
@@ -1418,7 +1418,8 @@ pkg_repo_pack_db(const char *name, const char *archive, char *path,
 
 	assert(sctx);
 
-	if (packing_init(&pack, archive, prc->meta->packing_format, -1, 0, (time_t)-1, true) != EPKG_OK)
+	if (packing_init(&pack, archive, prc->meta->packing_format, -1,
+	    ctx.compression_threads, (time_t)-1, true) != EPKG_OK)
 		return (EPKG_FATAL);
 
 	if (prc->sign.key != NULL) {
