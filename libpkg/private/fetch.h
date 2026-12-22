@@ -49,6 +49,7 @@ int ssh_open(struct pkg_repo *, struct fetch_item *);
 int file_open(struct pkg_repo *, struct fetch_item *);
 void fh_close(struct pkg_repo *);
 int tcp_open(struct pkg_repo *, struct fetch_item *);
+int stdio_discard(struct pkg_repo *, struct fetch_item *, off_t from);
 int stdio_fetch(struct pkg_repo *, int dest, struct fetch_item *);
 int libfetch_open(struct pkg_repo *, struct fetch_item *);
 int libfetch_fetch(struct pkg_repo *, int dest, struct fetch_item *);

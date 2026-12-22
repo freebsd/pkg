@@ -78,6 +78,41 @@ struct http_server {
 };
 
 /*
+ * Accept a connection and read the full request before replying. libfetch
+ * writes the request line by line (GET, Host, Accept, ...), each with a
+ * separate write(); if we reply after a single read we may close the socket
+ * while libfetch is still writing the remaining headers, which makes it die
+ * of SIGPIPE. Keep reading until we have the end-of-headers marker.
+ */
+static int
+http_server_accept(int listen_fd, char *req, size_t reqlen)
+{
+	struct sockaddr_in caddr;
+	socklen_t clen = sizeof(caddr);
+	size_t rlen = 0;
+	int cfd;
+
+	cfd = accept(listen_fd, (struct sockaddr *)&caddr, &clen);
+	if (cfd < 0)
+		_exit(1);
+
+	for (;;) {
+		ssize_t n = read(cfd, req + rlen, reqlen - 1 - rlen);
+
+		if (n <= 0)
+			_exit(1);
+		rlen += (size_t)n;
+		req[rlen] = '\0';
+		if (strstr(req, "\r\n\r\n") != NULL)
+			break;
+		if (rlen >= reqlen - 1)
+			break;
+	}
+
+	return (cfd);
+}
+
+/*
  * Child side of the test server: handle one request, answer according to
  * reply, then exit. last_modified, when not NULL, is sent as the
  * Last-Modified header of a 200 reply.
@@ -86,40 +121,14 @@ static void
 http_server_serve(int listen_fd, const char *dir, enum http_reply reply,
     const char *last_modified)
 {
-	struct sockaddr_in caddr;
-	socklen_t clen = sizeof(caddr);
 	char req[4096], path[MAXPATHLEN], fbuf[4096], hdr[512];
-	size_t rlen = 0;
 	ssize_t flen;
 	char *p, *e;
 	int cfd, ffd;
 
 	signal(SIGPIPE, SIG_IGN);
 
-	cfd = accept(listen_fd, (struct sockaddr *)&caddr, &clen);
-	if (cfd < 0)
-		_exit(1);
-
-	/*
-	 * Read the full request before replying. libfetch writes the
-	 * request line by line (GET, Host, Accept, ...), each with a
-	 * separate write(); if we reply after a single read we may
-	 * close the socket while libfetch is still writing the
-	 * remaining headers, which makes it die of SIGPIPE. Keep
-	 * reading until we have the end-of-headers marker.
-	 */
-	for (;;) {
-		ssize_t n = read(cfd, req + rlen, sizeof(req) - 1 - rlen);
-
-		if (n <= 0)
-			_exit(1);
-		rlen += (size_t)n;
-		req[rlen] = '\0';
-		if (strstr(req, "\r\n\r\n") != NULL)
-			break;
-		if (rlen >= sizeof(req) - 1)
-			break;
-	}
+	cfd = http_server_accept(listen_fd, req, sizeof(req));
 
 	if (reply == HTTP_REPLY_NOT_MODIFIED) {
 		snprintf(hdr, sizeof(hdr),
@@ -177,14 +186,12 @@ http_server_serve(int listen_fd, const char *dir, enum http_reply reply,
 }
 
 /*
- * Fork a test server on a random localhost port for a single request.
+ * Listen on a random localhost port.
  */
-static struct http_server
-http_server_start(const char *dir, enum http_reply reply,
-    const char *last_modified)
+static int
+http_server_listen(int *port)
 {
 	struct sockaddr_in addr;
-	struct http_server srv;
 	socklen_t addrlen;
 	int listen_fd;
 
@@ -204,7 +211,22 @@ http_server_start(const char *dir, enum http_reply reply,
 	addrlen = sizeof(addr);
 	ATF_REQUIRE_MSG(getsockname(listen_fd, (struct sockaddr *)&addr,
 	    &addrlen) == 0, "getsockname: %s", strerror(errno));
-	srv.port = ntohs(addr.sin_port);
+	*port = ntohs(addr.sin_port);
+
+	return (listen_fd);
+}
+
+/*
+ * Fork a test server on a random localhost port for a single request.
+ */
+static struct http_server
+http_server_start(const char *dir, enum http_reply reply,
+    const char *last_modified)
+{
+	struct http_server srv;
+	int listen_fd;
+
+	listen_fd = http_server_listen(&srv.port);
 
 	srv.pid = fork();
 	ATF_REQUIRE_MSG(srv.pid != -1, "fork: %s", strerror(errno));
@@ -224,12 +246,131 @@ http_server_stop(struct http_server *srv)
 	waitpid(srv->pid, NULL, 0);
 }
 
+static const char resume_content[] =
+    "the whole package, the start of which was fetched\n";
+
+/* How the resume test server misbehaves */
+enum {
+	RESUME_IGNORE_RANGE	= 1 << 0,	/* send the whole file */
+	RESUME_UNASKED_RANGE	= 1 << 1,	/* send a range not asked for */
+};
+
+/*
+ * Child side of the resume test server: serve resume_content to each
+ * request, until killed.  It honors the range asked for unless flags say
+ * otherwise, and answers 304 to a conditional request, as the file never
+ * changes.
+ */
+static void
+resume_server_serve(int listen_fd, int flags)
+{
+	const size_t len = strlen(resume_content);
+	char req[4096], hdr[512];
+	const char *range;
+	size_t start;
+	int cfd;
+
+	signal(SIGPIPE, SIG_IGN);
+
+	for (;;) {
+		cfd = http_server_accept(listen_fd, req, sizeof(req));
+		range = strstr(req, "Range: bytes=");
+		start = range != NULL ? strtoul(range + 13, NULL, 10) : 0;
+		if ((flags & RESUME_IGNORE_RANGE) != 0)
+			start = 0;
+		if ((flags & RESUME_UNASKED_RANGE) != 0)
+			start = 2;
+
+		if (strstr(req, "If-Modified-Since:") != NULL)
+			snprintf(hdr, sizeof(hdr),
+			    "HTTP/1.1 304 Not Modified\r\n"
+			    "Connection: close\r\n\r\n");
+		else if (start > 0)
+			snprintf(hdr, sizeof(hdr),
+			    "HTTP/1.1 206 Partial Content\r\n"
+			    "Content-Range: bytes %zu-%zu/%zu\r\n"
+			    "Content-Length: %zu\r\n"
+			    "Connection: close\r\n\r\n",
+			    start, len - 1, len, len - start);
+		else
+			snprintf(hdr, sizeof(hdr),
+			    "HTTP/1.1 200 OK\r\n"
+			    "Content-Length: %zu\r\n"
+			    "Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\n"
+			    "Connection: close\r\n\r\n", len);
+		write(cfd, hdr, strlen(hdr));
+		if (strncmp(hdr, "HTTP/1.1 304", 12) != 0)
+			write(cfd, resume_content + start, len - start);
+		close(cfd);
+	}
+}
+
+static struct http_server
+resume_server_start(int flags)
+{
+	struct http_server srv;
+	int listen_fd;
+
+	listen_fd = http_server_listen(&srv.port);
+
+	srv.pid = fork();
+	ATF_REQUIRE_MSG(srv.pid != -1, "fork: %s", strerror(errno));
+
+	if (srv.pid == 0) {
+		resume_server_serve(listen_fd, flags);
+		_exit(1);
+	}
+	close(listen_fd);
+
+	return (srv);
+}
+
+static void
+resume_server_stop(struct http_server *srv)
+{
+	kill(srv->pid, SIGTERM);
+	waitpid(srv->pid, NULL, 0);
+}
+
+/*
+ * Fetch resume_content into dest with pkg_fetch_file(), whose first fetched
+ * bytes are already there, from a resume test server.
+ */
+static int
+resume_fetch(int flags, char *dest, size_t fetched, int64_t size)
+{
+	struct http_server srv;
+	char url[MAXPATHLEN];
+	int fd, ret;
+
+	fd = open(dest, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+	ATF_REQUIRE_MSG(fd != -1, "open %s: %s", dest, strerror(errno));
+	ATF_REQUIRE(write(fd, resume_content, fetched) == (ssize_t)fetched);
+	close(fd);
+
+	srv = resume_server_start(flags);
+	signal(SIGPIPE, SIG_IGN);
+	ATF_REQUIRE_EQ(EPKG_OK, pkg_ini(NULL, NULL, 0));
+
+	snprintf(url, sizeof(url), "http://127.0.0.1:%d/target", srv.port);
+	ret = pkg_fetch_file(NULL, url, dest, 0,
+	    fetched > 0 ? (ssize_t)fetched : -1, size);
+
+	pkg_shutdown();
+	resume_server_stop(&srv);
+
+	return (ret);
+}
+
 ATF_TC_WITHOUT_HEAD(http_mirror_failover);
 ATF_TC_WITHOUT_HEAD(http_mirror_all_dead);
 ATF_TC_WITHOUT_HEAD(http_mirror_zero_retry);
 ATF_TC_WITHOUT_HEAD(http_mirror_not_found);
 ATF_TC_WITHOUT_HEAD(http_mirror_uptodate_mtime);
 ATF_TC_WITHOUT_HEAD(http_mirror_uptodate_not_modified);
+ATF_TC_WITHOUT_HEAD(http_resume);
+ATF_TC_WITHOUT_HEAD(http_resume_range_ignored);
+ATF_TC_WITHOUT_HEAD(http_unasked_range);
 
 /*
  * The first mirror is unreachable; pkg must exhaust its per-server retry
@@ -437,6 +578,38 @@ ATF_TC_BODY(http_mirror_uptodate_not_modified, tc)
 	http_server_stop(&srv);
 }
 
+/*
+ * A transfer resumes from the range the server sends.
+ */
+ATF_TC_BODY(http_resume, tc)
+{
+	ATF_REQUIRE_EQ(EPKG_OK, resume_fetch(0, "dest", 10,
+	    strlen(resume_content)));
+	ATF_REQUIRE(atf_utils_compare_file("dest", resume_content));
+}
+
+/*
+ * The server ignores the range asked for and sends the whole file: what was
+ * already fetched is read through rather than appended again.
+ */
+ATF_TC_BODY(http_resume_range_ignored, tc)
+{
+	ATF_REQUIRE_EQ(EPKG_OK, resume_fetch(RESUME_IGNORE_RANGE, "dest", 10,
+	    strlen(resume_content)));
+	ATF_REQUIRE(atf_utils_compare_file("dest", resume_content));
+}
+
+/*
+ * The server sends a range not asked for, which would leave a hole at the
+ * start of the file, even when its size is not known in advance.
+ */
+ATF_TC_BODY(http_unasked_range, tc)
+{
+	ATF_REQUIRE_EQ(EPKG_FATAL, resume_fetch(RESUME_UNASKED_RANGE, "dest",
+	    0, 0));
+	ATF_REQUIRE(access("dest", F_OK) == -1);
+}
+
 ATF_TP_ADD_TCS(tp)
 {
 	ATF_TP_ADD_TC(tp, http_mirror_failover);
@@ -445,6 +618,9 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, http_mirror_not_found);
 	ATF_TP_ADD_TC(tp, http_mirror_uptodate_mtime);
 	ATF_TP_ADD_TC(tp, http_mirror_uptodate_not_modified);
+	ATF_TP_ADD_TC(tp, http_resume);
+	ATF_TP_ADD_TC(tp, http_resume_range_ignored);
+	ATF_TP_ADD_TC(tp, http_unasked_range);
 
 	return (atf_no_error());
 }

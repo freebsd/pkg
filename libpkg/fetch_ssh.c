@@ -257,38 +257,6 @@ ssh_cleanup:
 	return (retcode);
 }
 
-/*
- * The server sends the whole file.  To resume a partial transfer, we'll just
- * discard the leading bits that we already have to avoid churn but keep the
- * connection in step with the server.
- */
-static int
-pkgprotocol_discard(struct pkg_repo *repo, struct fetch_item *fi)
-{
-	char buf[8192];
-	off_t discard;
-	size_t r;
-
-	discard = fi->offset < fi->size ? fi->offset : fi->size;
-	while (discard > 0) {
-		r = fread(buf, 1, discard < (off_t)sizeof(buf) ?
-		    (size_t)discard : sizeof(buf), repo->fh);
-		if (r == 0) {
-			pkg_emit_error("An error occurred while fetching "
-			    "package");
-			return (EPKG_FATAL);
-		}
-		discard -= r;
-	}
-	if (fi->offset > fi->size) {
-		pkg_emit_error("fetch size does not match expected "
-		    "package size");
-		return (EPKG_FATAL);
-	}
-
-	return (EPKG_OK);
-}
-
 static int
 pkgprotocol_open(struct pkg_repo *repo, struct fetch_item *fi,
     int (*proto_connect)(struct pkg_repo *, struct yuarel *))
@@ -334,7 +302,7 @@ pkgprotocol_open(struct pkg_repo *repo, struct fetch_item *fi,
 				goto out;
 			}
 
-			retcode = pkgprotocol_discard(repo, fi);
+			retcode = stdio_discard(repo, fi, 0);
 			goto out;
 		}
 		if (strncmp(line, "ko:", 3) == 0) {
