@@ -409,7 +409,11 @@ libfetch_open(struct pkg_repo *repo, struct fetch_item *fi)
 	}
 	fi->size = st.size > 0 ? st.size : 0;
 	fi->mtime = st.mtime;
-	retcode = EPKG_OK;
+	/*
+	 * libfetch reports where the data really starts: a server may ignore
+	 * the range asked for and send the whole file.
+	 */
+	retcode = stdio_discard(repo, fi, u->offset);
 out:
 	/*
 	 * While a mirror is in use, u->doc aliases the on-stack docpath

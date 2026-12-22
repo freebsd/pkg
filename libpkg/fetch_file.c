@@ -119,6 +119,50 @@ fh_close(struct pkg_repo *repo)
 	repo->fh = NULL;
 }
 
+/*
+ * The server sends the whole file.  To resume a partial transfer, we'll just
+ * discard the leading bits that we already have to avoid churn but keep the
+ * connection in step with the server.
+ */
+int
+stdio_discard(struct pkg_repo *repo, struct fetch_item *fi, off_t from)
+{
+	char buf[8192];
+	off_t discard;
+	size_t r;
+
+	/*
+	 * Data starting past what we have would leave a hole, but none of our
+	 * protocols will do that intentionally.
+	 */
+	if (from > (fi->offset > 0 ? fi->offset : 0)) {
+		pkg_emit_error("%s: the server did not send the range asked "
+		    "for", fi->url);
+		return (EPKG_FATAL);
+	}
+	discard = fi->offset;
+	if (fi->size > 0 && fi->size < discard)
+		discard = fi->size;
+	discard -= from;
+	while (discard > 0) {
+		r = fread(buf, 1, discard < (off_t)sizeof(buf) ?
+		    (size_t)discard : sizeof(buf), repo->fh);
+		if (r == 0) {
+			pkg_emit_error("An error occurred while fetching "
+			    "package");
+			return (EPKG_FATAL);
+		}
+		discard -= r;
+	}
+	if (fi->size > 0 && fi->offset > fi->size) {
+		pkg_emit_error("fetch size does not match expected "
+		    "package size");
+		return (EPKG_FATAL);
+	}
+
+	return (EPKG_OK);
+}
+
 int
 stdio_fetch(struct pkg_repo *repo, int dest, struct fetch_item *fi)
 {
