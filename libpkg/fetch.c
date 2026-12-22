@@ -187,7 +187,6 @@ pkg_fetch_file(struct pkg_repo *repo, const char *url, char *dest, time_t t,
 	fi.size = size;
 	fi.max_size = 0;
 	fi.expected_size = size;
-	fi.mtime = t;
 
 	/*
 	 * A transfer can fail in the middle, which is common for the large
@@ -199,6 +198,7 @@ pkg_fetch_file(struct pkg_repo *repo, const char *url, char *dest, time_t t,
 
 	for (attempt = 1; ; attempt++) {
 		fi.offset = offset;
+		fi.mtime = t;
 
 		retcode = pkg_fetch_file_to_fd(repo, fd, &fi, false);
 		if (retcode == EPKG_OK || retcode == EPKG_CANCEL ||

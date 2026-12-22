@@ -253,6 +253,7 @@ static const char resume_content[] =
 enum {
 	RESUME_IGNORE_RANGE	= 1 << 0,	/* send the whole file */
 	RESUME_UNASKED_RANGE	= 1 << 1,	/* send a range not asked for */
+	RESUME_CUT_FIRST	= 1 << 2,	/* cut the first transfer short */
 };
 
 /*
@@ -267,7 +268,8 @@ resume_server_serve(int listen_fd, int flags)
 	const size_t len = strlen(resume_content);
 	char req[4096], hdr[512];
 	const char *range;
-	size_t start;
+	size_t start, end;
+	bool first = true;
 	int cfd;
 
 	signal(SIGPIPE, SIG_IGN);
@@ -299,9 +301,11 @@ resume_server_serve(int listen_fd, int flags)
 			    "Last-Modified: Wed, 01 Jan 2020 00:00:00 GMT\r\n"
 			    "Connection: close\r\n\r\n", len);
 		write(cfd, hdr, strlen(hdr));
+		end = (flags & RESUME_CUT_FIRST) != 0 && first ? len / 2 : len;
 		if (strncmp(hdr, "HTTP/1.1 304", 12) != 0)
-			write(cfd, resume_content + start, len - start);
+			write(cfd, resume_content + start, end - start);
 		close(cfd);
+		first = false;
 	}
 }
 
@@ -370,6 +374,7 @@ ATF_TC_WITHOUT_HEAD(http_mirror_uptodate_mtime);
 ATF_TC_WITHOUT_HEAD(http_mirror_uptodate_not_modified);
 ATF_TC_WITHOUT_HEAD(http_resume);
 ATF_TC_WITHOUT_HEAD(http_resume_range_ignored);
+ATF_TC_WITHOUT_HEAD(http_retry);
 ATF_TC_WITHOUT_HEAD(http_unasked_range);
 
 /*
@@ -600,6 +605,17 @@ ATF_TC_BODY(http_resume_range_ignored, tc)
 }
 
 /*
+ * The first transfer is cut short after the server told the mtime of the
+ * file: the retry resumes it rather than asking whether it changed since.
+ */
+ATF_TC_BODY(http_retry, tc)
+{
+	ATF_REQUIRE_EQ(EPKG_OK, resume_fetch(RESUME_CUT_FIRST, "dest", 0,
+	    strlen(resume_content)));
+	ATF_REQUIRE(atf_utils_compare_file("dest", resume_content));
+}
+
+/*
  * The server sends a range not asked for, which would leave a hole at the
  * start of the file, even when its size is not known in advance.
  */
@@ -620,6 +636,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, http_mirror_uptodate_not_modified);
 	ATF_TP_ADD_TC(tp, http_resume);
 	ATF_TP_ADD_TC(tp, http_resume_range_ignored);
+	ATF_TP_ADD_TC(tp, http_retry);
 	ATF_TP_ADD_TC(tp, http_unasked_range);
 
 	return (atf_no_error());
