@@ -269,6 +269,7 @@ pkg_fetch_file_to_fd(struct pkg_repo *repo, int dest, struct fetch_item *fi,
 	int		 retcode = EPKG_OK;
 	struct pkg_repo	*fakerepo = NULL;
 	size_t           nsz;
+	bool		 opened = false;
 
 	/* A URL of the form http://host.example.com/ where
 	 * host.example.com does not resolve as a simple A record is
@@ -327,6 +328,7 @@ pkg_fetch_file_to_fd(struct pkg_repo *repo, int dest, struct fetch_item *fi,
 
 	if ((retcode = repo->fetcher->open(repo, fi)) != EPKG_OK)
 		goto cleanup;
+	opened = true;
 	pkg_dbg(PKG_DBG_FETCH, 1, "Fetch: fetcher used: %s", repo->fetcher->scheme);
 	if (fi->max_size > 0 && fi->size > fi->max_size) {
 		pkg_emit_error("fetch exceeds configured size limit");
@@ -355,6 +357,8 @@ cleanup:
 
 	if (repo->fetcher != NULL && repo->fetcher->close != NULL)
 		repo->fetcher->close(repo);
+	else if (opened && retcode != EPKG_OK)
+		fh_close(repo);
 	if (fakerepo != NULL) {
 		free(fakerepo->url);
 		free(fakerepo);

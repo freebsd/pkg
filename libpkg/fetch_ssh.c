@@ -263,7 +263,7 @@ pkgprotocol_open(struct pkg_repo *repo, struct fetch_item *fi,
 {
 	char *line = NULL;
 	size_t linecap = 0;
-	size_t linelen;
+	ssize_t linelen;
 	const char *errstr;
 	int retcode = EPKG_FATAL;
 	struct yuarel url;
@@ -276,41 +276,43 @@ pkgprotocol_open(struct pkg_repo *repo, struct fetch_item *fi,
 	}
 
 	pkg_dbg(PKG_DBG_FETCH, 1, "SSH> tcp_open");
-	if (repo->fh == NULL)
-		retcode = proto_connect(repo, &url);
-	else
-		retcode = EPKG_OK;
+	if (repo->fh == NULL &&
+	    (retcode = proto_connect(repo, &url)) != EPKG_OK)
+		goto out;
 
-	if (retcode != EPKG_OK)
-		return (retcode);
-
+	retcode = EPKG_FATAL;
 	pkg_dbg(PKG_DBG_FETCH, 1, "SSH> get %s %" PRIdMAX "", url.path, (intmax_t)fi->mtime);
 	fprintf(repo->fh, "get %s %" PRIdMAX "\n", url.path, (intmax_t)fi->mtime);
-	if ((linelen = getline(&line, &linecap, repo->fh)) > 0) {
-		if (line[linelen -1 ] == '\n')
-			line[linelen -1 ] = '\0';
+	if ((linelen = getline(&line, &linecap, repo->fh)) <= 0) {
+		pkg_emit_error("%s: connection to the server lost", fi->url);
+		goto drop;
+	}
+	if (line[linelen - 1] == '\n')
+		line[linelen - 1] = '\0';
 
-		pkg_dbg(PKG_DBG_FETCH, 1, "SSH> recv: %s", line);
-		if (strncmp(line, "ok:", 3) == 0) {
-			fi->size = strtonum(line + 4, 0, LONG_MAX, &errstr);
-			if (errstr) {
-				goto out;
-			}
-
-			if (fi->size == 0) {
-				retcode = EPKG_UPTODATE;
-				goto out;
-			}
-
-			retcode = stdio_discard(repo, fi, 0);
-			goto out;
-		}
-		if (strncmp(line, "ko:", 3) == 0) {
-			retcode = EPKG_FATAL;
-			goto out;
-		}
+	pkg_dbg(PKG_DBG_FETCH, 1, "SSH> recv: %s", line);
+	if (strncmp(line, "ko:", 3) == 0)
+		goto out;
+	if (strncmp(line, "ok:", 3) != 0)
+		goto badreply;
+	fi->size = strtonum(line + 4, 0, LONG_MAX, &errstr);
+	if (errstr != NULL)
+		goto badreply;
+	if (fi->size == 0) {
+		retcode = EPKG_UPTODATE;
+		goto out;
 	}
 
+	retcode = stdio_discard(repo, fi, 0);
+	if (retcode != EPKG_OK)
+		goto drop;
+	goto out;
+
+badreply:
+	pkg_emit_error("%s: unexpected reply from the server", fi->url);
+drop:
+	/* What is left of the reply would be taken for the next one */
+	fh_close(repo);
 out:
 	free(url_to_free);
 	free(line);
@@ -349,14 +351,18 @@ ssh_close(void *data)
 
 	write(repo->sshio.out, "quit\n", 5);
 
+	/*
+	 * Close the connection before waiting for ssh: a server still sending
+	 * a file would otherwise never read the quit, nor exit.
+	 */
+	close(repo->sshio.out);
+	close(repo->sshio.in);
+	repo->fh = NULL;
+
 	while (waitpid(repo->sshio.pid, &pstat, 0) == -1) {
 		if (errno != EINTR)
 			return (EPKG_FATAL);
 	}
-	close(repo->sshio.out);
-	close(repo->sshio.in);
-
-	repo->fh = NULL;
 
 	return (WEXITSTATUS(pstat));
 }
