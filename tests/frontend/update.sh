@@ -11,6 +11,7 @@ tests_init \
 	update_nonexistent_repo \
 	failed_update_keeps_catalog \
 	invalid_data_keeps_catalog \
+	incomplete_package_keeps_catalog \
 	invalid_meta_uses_defaults \
 	invalid_meta_keeps_previous \
 	invalid_meta_file_name \
@@ -374,6 +375,41 @@ EOF
 
 	# The previous catalogue must have been kept
 	atf_check -o match:"test 1" pkg -C ./pkg.conf rquery -U "%n %v"
+}
+
+# A package missing some of its fields must be rejected, not crash pkg
+incomplete_package_keeps_catalog_body()
+{
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	atf_check pkg create -M test.ucl
+	mkdir repo
+	mv test-1.pkg repo/
+	atf_check -o ignore pkg repo repo
+
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}/cache
+REPOS_DIR=[]
+repositories: {
+	local: { url: file://${TMPDIR}/repo }
+}
+EOF
+	atf_check -o ignore pkg -C ./pkg.conf update
+	rm repo/packagesite.pkg
+
+	mkdir bad
+	for p in '{"name":"a"}' \
+	    '{"name":"a","origin":"a","version":"1","abi":"*"}'; do
+		echo "{\"packages\":[${p}]}" > bad/data
+		(cd bad && tar -cf ../repo/data.pkg data)
+		atf_check \
+			-o match:"Unable to update repository local" \
+			-e not-empty \
+			-s exit:1 \
+			pkg -C ./pkg.conf update -f
+		atf_check -o match:"test 1" \
+			pkg -C ./pkg.conf rquery -U "%n %v"
+	done
 }
 
 # A meta which cannot be loaded must not be left behind: the default

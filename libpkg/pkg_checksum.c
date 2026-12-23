@@ -359,6 +359,17 @@ pkg_checksum_generate(struct pkg *pkg, char *dest, size_t destlen,
 		vec_push(&entries, ((struct kv){ f->path, f->sum != NULL ? f->sum : "" }));
 	}
 
+	/*
+	 * A package missing a field, e.g. from a malformed catalogue, has
+	 * nothing to hash for it.
+	 */
+	size_t n = 0;
+	vec_foreach(entries, i) {
+		if (entries.d[i].value != NULL)
+			entries.d[n++] = entries.d[i];
+	}
+	entries.len = n;
+
 	/* Sort before hashing */
 	qsort(entries.d, entries.len, sizeof(struct kv), pkg_checksum_entry_cmp);
 

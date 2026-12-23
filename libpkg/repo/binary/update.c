@@ -460,7 +460,7 @@ pkg_repo_binary_add_from_string(sqlite3 *sqlite, const char *str, size_t len, st
 	if (abi == NULL || !is_valid_abi(abi, true)) {
 		rc = EPKG_FATAL;
 		pkg_emit_error("repository %s contains packages with wrong ABI: %s",
-			repo->name, abi);
+			repo->name, abi != NULL ? abi : "(null)");
 		goto cleanup;
 	}
 	if (!is_valid_os_version(pkg)) {
@@ -508,7 +508,7 @@ pkg_repo_binary_add_from_manifest(const char *buf, sqlite3 *sqlite, size_t len,
 	if (abi == NULL || !is_valid_abi(abi, true)) {
 		rc = EPKG_FATAL;
 		pkg_emit_error("repository %s contains packages with wrong ABI: %s",
-			repo->name, abi);
+			repo->name, abi != NULL ? abi : "(null)");
 		goto cleanup;
 	}
 	if (!is_valid_os_version(pkg)) {
