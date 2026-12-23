@@ -7,6 +7,7 @@ tests_init \
 	lock_delete \
 	lock_install_force \
 	lock_upgrade_available \
+	lock_upgrade_uptodate \
 	unlock_all \
 	lock_already_locked \
 	unlock_already_unlocked \
@@ -272,6 +273,49 @@ EOF
 
 	atf_check \
 		-o match:"test-1 is locked and may not be modified \(2 is available\)" \
+		-s exit:0 \
+		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		-o PKG_CACHEDIR="${TMPDIR}" upgrade -n
+}
+
+# A locked package without a newer version must not be reported on every
+# upgrade, even when it would otherwise be reinstalled (here because of
+# an option changed in the repository).
+lock_upgrade_uptodate_body()
+{
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh \
+		new_pkg test test 1 /usr/local
+	echo 'options: { OPT: "off" }' >> test.ucl
+	atf_check -o ignore pkg create -M test.ucl
+	atf_check -o ignore pkg repo .
+
+	mkdir reposconf
+	cat <<EOF > reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true
+}
+EOF
+
+	atf_check -o ignore pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		-o PKG_CACHEDIR="${TMPDIR}" update
+	atf_check -o ignore pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		-o PKG_CACHEDIR="${TMPDIR}" install -y test
+	atf_check -o ignore pkg lock -y test
+
+	# The same version is republished with another option value.
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh \
+		new_pkg test test 1 /usr/local
+	echo 'options: { OPT: "on" }' >> test.ucl
+	atf_check -o ignore pkg create -M test.ucl
+	sleep 1
+	atf_check -o ignore pkg repo .
+	atf_check -o ignore pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
+		-o PKG_CACHEDIR="${TMPDIR}" update -f
+
+	atf_check \
+		-o not-match:"is locked" \
+		-o match:"Your packages are up to date" \
 		-s exit:0 \
 		pkg -o REPOS_DIR="${TMPDIR}/reposconf" \
 		-o PKG_CACHEDIR="${TMPDIR}" upgrade -n

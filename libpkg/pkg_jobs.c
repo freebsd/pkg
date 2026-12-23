@@ -841,9 +841,16 @@ pkg_jobs_process_remote_pkg(struct pkg_jobs *j, struct pkg *rp,
 	if (j->type != PKG_JOBS_FETCH) {
 		lp = pkg_jobs_universe_get_local(j->universe, rp->uid, 0);
 		if (lp && lp->locked) {
-			pkg_emit_locked(lp,
-			    pkg_version_change_between(rp, lp) == PKG_UPGRADE ?
-			    rp->version : NULL);
+			bool newer = pkg_version_change_between(rp, lp) ==
+			    PKG_UPGRADE;
+
+			/*
+			 * An upgrade looks at every installed package: only
+			 * tell about the locked ones holding back a newer
+			 * version.
+			 */
+			if (newer || j->type != PKG_JOBS_UPGRADE)
+				pkg_emit_locked(lp, newer ? rp->version : NULL);
 			if (!pkg_in_universe(j->universe, lp))
 				pkg_free(lp);
 			return (EPKG_LOCKED);
@@ -1145,11 +1152,14 @@ pkg_jobs_need_upgrade(charv_t *system_shlibs, struct pkg *rp, struct pkg *lp)
 	if (lp == NULL)
 		return true;
 
-	/* Do not upgrade locked packages */
+	/*
+	 * Do not upgrade locked packages, and only tell about the ones holding
+	 * back a newer version: every installed package goes through here.
+	 */
 	if (lp->locked) {
-		pkg_emit_locked(lp, rp != NULL &&
-		    pkg_version_change_between(rp, lp) == PKG_UPGRADE ?
-		    rp->version : NULL);
+		if (rp != NULL &&
+		    pkg_version_change_between(rp, lp) == PKG_UPGRADE)
+			pkg_emit_locked(lp, rp->version);
 		return (false);
 	}
 
