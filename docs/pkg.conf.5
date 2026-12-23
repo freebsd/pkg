@@ -865,6 +865,19 @@ options.
 An environment variable with the same name as the option in the
 configuration file always overrides the value of an option set in the
 file.
+.Pp
+The value of an environment variable, as of an option given with
+.Fl o
+to
+.Xr pkg 8 ,
+is a plain string: a list is given as comma-separated values and an
+object as comma-separated
+.Ar key Ns = Ns Ar value
+pairs, without brackets or braces:
+.Bd -literal -offset indent
+REPOS_DIR=/etc/pkg,/usr/local/etc/pkg/repos
+PKG_ENV=HTTP_PROXY=http://proxy.example.com:3128
+.Ed
 .Sh EXAMPLES
 .Fx
 latest ports repository configuration:
