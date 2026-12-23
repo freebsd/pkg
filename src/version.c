@@ -115,17 +115,14 @@ print_version(struct pkg *pkg, const char *source, const char *ver,
 	if ((opt & VERSION_NOSTATUS) && limchar == key)
 		return;
 
-	if (opt & VERSION_ORIGIN) {
-		pkg_printf("%-34o", pkg);
-		printf("%c", key);
-	}
-	else {
-		cout = pkg_printf("%n-%v", pkg, pkg);
-		cout = 35 - cout;
-		if (cout < 1)
-			cout = 1;
-		printf("%*s%c", cout, " ", key);
-	}
+	/* Align the key, but always keep it apart from a long name */
+	if (opt & VERSION_ORIGIN)
+		cout = 34 - pkg_printf("%o", pkg);
+	else
+		cout = 35 - pkg_printf("%n-%v", pkg, pkg);
+	if (cout < 1)
+		cout = 1;
+	printf("%*s%c", cout, "", key);
 
 	if (opt & VERSION_VERBOSE) {
 		switch (key) {

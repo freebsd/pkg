@@ -5,7 +5,8 @@
 tests_init \
 	version \
 	compare \
-	compare_ge_le
+	compare_ge_le \
+	index_origin_long
 
 version_body() {
 	atf_check -o inline:"<\n" -s exit:0 pkg version -t 1 2
@@ -80,4 +81,19 @@ compare_ge_le_body() {
 	atf_check \
 		-o ignore \
 		pkg info "test>=5<=6"
+}
+
+# The status key stays apart from an origin longer than its column
+index_origin_long_body() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkgf short short misc/short 1
+	atf_check -o ignore pkg register -M short.ucl
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkgf long long \
+	    multimedia/gstreamer1-plugins-resindvd 1
+	atf_check -o ignore pkg register -M long.ucl
+	cat > INDEX << EOF
+short-2|/usr/ports/misc/short||||||||||||
+long-2|/usr/ports/multimedia/gstreamer1-plugins-resindvd||||||||||||
+EOF
+	atf_check -o inline:"multimedia/gstreamer1-plugins-resindvd <\nmisc/short                        <\n" \
+	    pkg version -o -I ${TMPDIR}/INDEX
 }
