@@ -3,6 +3,7 @@
 . $(atf_get_srcdir)/test_environment.sh
 
 tests_init \
+	upgrade_not_installed \
 	issue1881 \
 	issue1881_newdep \
 	three_digit_revision \
@@ -351,6 +352,39 @@ confirm_removal_body() {
 		pkg -C ./pkg.conf install bar1
 
 	atf_check -o match:"^bar-1.0$" -e empty -s exit:0 pkg -C ./pkg.conf info bar
+}
+
+upgrade_not_installed_body() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg present present 1 /usr/local
+	atf_check -o ignore pkg register -M present.ucl
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg present present 2 /usr/local
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg absent absent 1 /usr/local
+	mkdir repo
+	atf_check pkg create -M present.ucl -o repo
+	atf_check pkg create -M absent.ucl -o repo
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+PKG_CACHEDIR=${TMPDIR}
+REPOS_DIR=[]
+repositories: {
+	local: { url : file://${TMPDIR}/repo }
+}
+EOF
+	atf_check -o ignore pkg -C ./pkg.conf repo ./repo
+	atf_check -o ignore pkg -C ./pkg.conf update -f
+
+	for target in "${TMPDIR}/repo/absent-1.pkg" absent; do
+		atf_check -s exit:1 -o not-match:"up to date" \
+		    -e match:"absent is not installed, therefore upgrade is impossible" \
+		    pkg -C ./pkg.conf upgrade -Uy "$target"
+		# An invalid request must not apply just the valid part.
+		atf_check -s exit:1 -o ignore -e match:"absent is not installed" \
+		    pkg -C ./pkg.conf upgrade -Uy present "$target"
+		atf_check -o inline:"1\n" pkg query "%v" present
+		atf_check -s exit:1 pkg info -e absent
+	done
+	atf_check -o ignore pkg -C ./pkg.conf upgrade -Uy present
+	atf_check -o inline:"2\n" pkg query "%v" present
 }
 
 issue1881_body() {
