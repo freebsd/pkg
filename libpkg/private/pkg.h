@@ -908,6 +908,7 @@ unsigned char *pkg_checksum_symlink(const char *path,
 unsigned char *pkg_checksum_symlinkat(int fd, const char *path,
     pkg_checksum_type_t type);
 int pkg_checksum_validate_fileat(int fd, const char *path, const  char *sum);
+int pkg_checksum_validate_package(const char *path, const char *sum);
 
 bool pkg_checksum_is_valid(const char *cksum, size_t clen);
 pkg_checksum_type_t pkg_checksum_get_type(const char *cksum, size_t clen);
@@ -918,6 +919,8 @@ size_t pkg_checksum_string_size(pkg_checksum_type_t type);
 int pkg_checksum_calculate(struct pkg *pkg, struct pkgdb *db, bool inc_scripts,
     bool inc_version, bool inc_files);
 char *pkg_checksum_generate_fileat(int fd, const char *path,
+    pkg_checksum_type_t type);
+char *pkg_checksum_generate_package(const char *path,
     pkg_checksum_type_t type);
 
 int pkg_add_group(struct pkg *pkg);

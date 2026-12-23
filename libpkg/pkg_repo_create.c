@@ -356,7 +356,7 @@ pkg_create_repo_thread(void *arg)
 		if (pkg_open(&pkg, path, flags) == EPKG_OK) {
 			struct stat st;
 
-			pkg->sum = pkg_checksum_generate_file(path,
+			pkg->sum = pkg_checksum_generate_package(path,
 			    PKG_HASH_TYPE_BLAKE2_BASE32);
 			if (pkg->sum == NULL || stat(path, &st) == -1) {
 				/*

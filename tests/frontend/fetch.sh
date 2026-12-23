@@ -19,6 +19,7 @@ tests_init \
 	fetch_missing_file \
 	fetch_missing_dep_file \
 	fetch_disabled_repo \
+	fetch_file_repo_symlink \
 	fetch_mirror_resume \
 	fetch_mirror_symlink \
 	fetch_mirror_verify \
@@ -199,6 +200,23 @@ EOF
 		-e empty \
 		-s exit:0 \
 		pkg -C "${CONF}/pkg.conf" fetch -U -r disabled_repo -y test
+}
+
+# A package whose file in the repository is a symlink, as into a pool, is
+# recorded and verified as the package it points to, in place as in a copy
+fetch_file_repo_symlink_body()
+{
+	test_setup
+	atf_check mkdir ${TEST_ROOT}/pool ${TEST_ROOT}/mirror
+	atf_check mv ${REPO}/test-1.pkg ${TEST_ROOT}/pool
+	atf_check ln -s ../pool/test-1.pkg ${REPO}/test-1.pkg
+	atf_check -o ignore -e empty pkg -C "${CONF}/pkg.conf" repo ${REPO}
+	atf_check -o ignore pkg -C "${CONF}/pkg.conf" update -f
+	atf_check -o ignore -e empty \
+		pkg -C "${CONF}/pkg.conf" fetch -U -y test
+	atf_check -o ignore -e empty \
+		pkg -C "${CONF}/pkg.conf" fetch -U -y -o ${TEST_ROOT}/mirror test
+	atf_check cmp ${TEST_ROOT}/mirror/test-1.pkg ${TEST_ROOT}/pool/test-1.pkg
 }
 
 # A transfer resumes where it stopped, rather than appending the package
