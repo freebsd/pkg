@@ -52,6 +52,19 @@
 .Sh DESCRIPTION
 .Nm
 is used for displaying information for packages.
+.Pp
+Without options, a single
+.Ar pkg-name
+displays the full information of the matching packages, as
+.Fl f
+does, while several
+.Ar pkg-name
+only display their names and versions.
+Use
+.Fl f
+to always display the full information, or
+.Ql pkg query %n-%v
+to always display only the names and versions.
 .Sh OPTIONS
 The following options are supported by
 .Nm :
