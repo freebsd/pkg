@@ -877,8 +877,6 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	pkg_emit_incremental_update_begin(repo->name);
 	pkg_emit_progress_start("Processing entries");
 
-	/* 200MB should be enough */
-	sql_exec(sqlite, "PRAGMA mmap_size = 209715200;");
 	sql_exec(sqlite, "PRAGMA page_size = 16384;");
 	sql_exec(sqlite, "PRAGMA foreign_keys = OFF;");
 	sql_exec(sqlite, "PRAGMA journal_mode = TRUNCATE;");
