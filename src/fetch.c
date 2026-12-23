@@ -48,8 +48,8 @@ usage_fetch(void)
 {
 	fprintf(stderr, "Usage: pkg fetch [-r reponame] [-o destdir] [-dqsUy] "
 					"[-Cgix] <pkg-name> <...>\n");
-	fprintf(stderr, "       pkg fetch [-r reponame] [-dqUy] -a\n");
-	fprintf(stderr, "       pkg fetch [-r reponame] [-dqUy] -u\n\n");
+	fprintf(stderr, "       pkg fetch [-r reponame] [-o destdir] [-dqsUy] -a\n");
+	fprintf(stderr, "       pkg fetch [-r reponame] [-o destdir] [-dqsUy] -u\n\n");
 	fprintf(stderr, "For more information see 'pkg help fetch'.\n");
 }
 

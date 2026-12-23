@@ -23,7 +23,8 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl r Ar reponame Ns Op , Ns ...
-.Op Fl dqUy
+.Op Fl o Ar destdir
+.Op Fl dqsUy
 .Op Fl Cgix
 .Ar pkg-name
 .Op ...
@@ -34,7 +35,8 @@
 .Fl a
 .Nm
 .Op Fl r Ar reponame Ns Op , Ns ...
-.Op Fl dqUy
+.Op Fl o Ar destdir
+.Op Fl dqsUy
 .Fl u
 .Pp
 .Nm
@@ -46,17 +48,28 @@
 .Op ...
 .Nm
 .Op Cm --repository Ar reponame Ns Op , Ns ...
+.Op Cm --output Ar destdir
 .Op Cm --{dependencies,quiet,symlink,no-repo-update,yes}
 .Cm --all
 .Nm
 .Op Cm --repository Ar reponame Ns Op , Ns ...
-.Op Cm --{dependencies,quiet,no-repo-update,yes}
+.Op Cm --output Ar destdir
+.Op Cm --{dependencies,quiet,symlink,no-repo-update,yes}
 .Cm --available-updates
 .Sh DESCRIPTION
 .Nm
 is used to download binary packages from a remote repository.
 .Pp
 One or more packages, or patterns, can be specified.
+Each
+.Ar pkg-name
+is the name of a package, or its name and version separated by a dash
+.Pq Ql name-version ,
+matched exactly unless
+.Fl g
+or
+.Fl x
+is given.
 .Pp
 Package repository catalogues will be automatically updated whenever
 .Nm
@@ -76,7 +89,13 @@ The following options are supported by
 .It Fl a , Cm --all
 Fetch all packages.
 .It Fl o Ar destdir , Cm --output Ar destdir
-Place files in a sub-directory called All of the specified directory.
+Place the packages in
+.Ar destdir ,
+at the same relative path as in the repository, for example in its
+.Pa All
+sub-directory for the
+.Fx
+repositories.
 In this mode, packages are fetched for
 distribution instead of placing them into the internal cache.
 .It Fl C , Cm --case-sensitive
@@ -108,6 +127,11 @@ Show less output.
 Fetches packages from the given
 .Ar reponame
 if multiple repo support is enabled.
+.Ar reponame
+is the name a repository is configured under, as listed by
+.Ql pkg -vv ,
+for example
+.Sy FreeBSD .
 Multiple repositories can be given either as a comma-separated list or
 as multiple instances of this option.
 See
