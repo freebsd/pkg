@@ -28,7 +28,7 @@ x == NULL || (<+...x->fld...+>)
 |
 x != NULL ? (<+...x->fld...+>) : E
 |
-&x->fld
+ &x->fld
 |
 x@p1->fld
 ... when != \(x = E\|&x\)
@@ -44,7 +44,7 @@ position match.p1,match.p2;
 (
 x = E1
 |
-&x
+ &x
 )
 ... when != \(x = E2\|&x\)
     when != x@p1

@@ -6,7 +6,6 @@
 // Options:
 
 @@
-position p;
 @@
 
 for (...;...;...) {
@@ -18,7 +17,6 @@ for (...;...;...) {
 }
 
 @@
-position p;
 @@
 
 while (...) {

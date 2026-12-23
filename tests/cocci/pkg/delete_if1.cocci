@@ -1,27 +1,20 @@
+// Drop the NULL test before a release function which accepts NULL.
+//
+// Only list functions checked to accept NULL.
+//
+// Confidence: High
+// Copyright: (C) The pkgng project, see COPYING.
+
 @Remove_unnecessary_pointer_checks1@
 expression x;
 identifier release =~ "^(?x)
-(?:(?:(?:pkg(?:db_(?:sqlite_)?it
-            |  _(?:audit
-                |  conflict
-                |  deb
-                |  file
-                |  manifest_keys
-                |  option
-                |  provide
-                |  repo_binary_update_item
-                |  shlib
-                )
-            )?
-      | rsa
-      | sbuf
-      )_)?free
-| free_(?:file_attr|percent_esc)
-| load_repositories
-| pkg(?:_reset
-     |  db_(?:close|sqlite_it_reset)
-     )
-| sbuf_reset
+(?:free
+| pkg_free
+| pkg_conflict_free
+| pkgdb_(?:close|it_free|sqlite_it_free)
+| free_file_attr
+| hash_destroy
+| sb_fini
 )$";
 @@
 -if (\(x != 0 \| x != NULL\))
@@ -30,27 +23,13 @@ identifier release =~ "^(?x)
 @Remove_unnecessary_pointer_checks2@
 expression x;
 identifier release =~ "^(?x)
-(?:(?:(?:pkg(?:db_(?:sqlite_)?it
-            |  _(?:audit
-                |  conflict
-                |  deb
-                |  file
-                |  manifest_keys
-                |  option
-                |  provide
-                |  repo_binary_update_item
-                |  shlib
-                )
-            )?
-      | rsa
-      | sbuf
-      )_)?free
-| free_(?:file_attr|percent_esc)
-| load_repositories
-| pkg(?:_reset
-     |  db_(?:close|sqlite_it_reset)
-     )
-| sbuf_reset
+(?:free
+| pkg_free
+| pkg_conflict_free
+| pkgdb_(?:close|it_free|sqlite_it_free)
+| free_file_attr
+| hash_destroy
+| sb_fini
 )$";
 @@
 -if (\(x != 0 \| x != NULL\)) {
@@ -61,27 +40,13 @@ identifier release =~ "^(?x)
 @Remove_unnecessary_pointer_checks3@
 expression a, b;
 identifier release =~ "^(?x)
-(?:(?:(?:pkg(?:db_(?:sqlite_)?it
-            |  _(?:audit
-                |  conflict
-                |  deb
-                |  file
-                |  manifest_keys
-                |  option
-                |  provide
-                |  repo_binary_update_item
-                |  shlib
-                )
-            )?
-      | rsa
-      | sbuf
-      )_)?free
-| free_(?:file_attr|percent_esc)
-| load_repositories
-| pkg(?:_reset
-     |  db_(?:close|sqlite_it_reset)
-     )
-| sbuf_reset
+(?:free
+| pkg_free
+| pkg_conflict_free
+| pkgdb_(?:close|it_free|sqlite_it_free)
+| free_file_attr
+| hash_destroy
+| sb_fini
 )$";
 @@
 -if (\(a != 0 \| a != NULL\) && \(b != 0 \| b != NULL\))
@@ -91,27 +56,13 @@ identifier release =~ "^(?x)
 @Remove_unnecessary_pointer_checks4@
 expression a, b;
 identifier release =~ "^(?x)
-(?:(?:(?:pkg(?:db_(?:sqlite_)?it
-            |  _(?:audit
-                |  conflict
-                |  deb
-                |  file
-                |  manifest_keys
-                |  option
-                |  provide
-                |  repo_binary_update_item
-                |  shlib
-                )
-            )?
-      | rsa
-      | sbuf
-      )_)?free
-| free_(?:file_attr|percent_esc)
-| load_repositories
-| pkg(?:_reset
-     |  db_(?:close|sqlite_it_reset)
-     )
-| sbuf_reset
+(?:free
+| pkg_free
+| pkg_conflict_free
+| pkgdb_(?:close|it_free|sqlite_it_free)
+| free_file_attr
+| hash_destroy
+| sb_fini
 )$";
 @@
 -if (\(a != 0 \| a != NULL\) && \(b != 0 \| b != NULL\)) {
