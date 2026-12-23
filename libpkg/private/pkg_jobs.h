@@ -145,7 +145,7 @@ struct pkg_jobs {
 	bool need_fetch;
 	c_charv_t *reponames;
 	const char *destdir;
-	hash_t	*conflict_items;	/* path hash -> universe item */
+	hash_t	*conflict_items;	/* path -> chains holding it */
 	job_patternv_t patterns;
 	bool conservative;
 	bool pinning;

@@ -29,7 +29,6 @@
 #include <sys/param.h>
 #include <sys/types.h>
 #include <assert.h>
-#include <pthread.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,62 +38,16 @@
 #include "private/pkg.h"
 #include "private/pkgdb.h"
 #include "private/pkg_jobs.h"
-#include "siphash.h"
 
 typedef vec_t(struct pkg_job_request *) conflict_chain_t;
 
 static void
-conflict_items_key(uint64_t hash, char *key, size_t size)
+conflict_items_free(void *data)
 {
-	snprintf(key, size, "%016llx", (unsigned long long)hash);
-}
+	universe_itemv_t *items = data;
 
-static struct pkg_job_universe_item *
-conflict_items_find(hash_t *h, uint64_t hash)
-{
-	char key[17];
-
-	conflict_items_key(hash, key, sizeof(key));
-
-	return (hash_get_value(h, key));
-}
-
-static void
-conflict_items_insert(hash_t *h, uint64_t hash,
-    struct pkg_job_universe_item *item)
-{
-	char key[17];
-
-	conflict_items_key(hash, key, sizeof(key));
-	hash_add(h, key, item, NULL);
-}
-
-static void
-conflict_items_replace(hash_t *h, uint64_t hash,
-    struct pkg_job_universe_item *item)
-{
-	char key[17];
-
-	conflict_items_key(hash, key, sizeof(key));
-	hash_del(h, key);
-	hash_add(h, key, item, NULL);
-}
-
-static struct sipkey kinit;
-static pthread_once_t kinit_once = PTHREAD_ONCE_INIT;
-
-static void
-pkg_conflicts_sipkey_init_once(void)
-{
-	arc4random_buf((unsigned char *)&kinit, sizeof(kinit));
-}
-
-static struct sipkey *
-pkg_conflicts_sipkey_init(void)
-{
-	pthread_once(&kinit_once, pkg_conflicts_sipkey_init_once);
-
-	return (&kinit);
+	vec_free(items);
+	free(items);
 }
 
 static int
@@ -345,33 +298,42 @@ pkg_conflicts_check_local_path(const char *path, const char *uid,
 }
 
 /*
- * A path is recorded once per upgrade chain holding it, under successive
- * keys.  Compare the item with every other chain holding the path: an item
- * of a chain already recorded may never have been compared with them, its
- * files were not available yet when its chain got recorded.
+ * The conflict items map each path to the upgrade chains holding it, one
+ * item per chain.  Most paths belong to a single chain: the entry then
+ * holds its item directly, and only turns into a vector, which it owns
+ * and frees, once another chain holds the path as well.
+ *
+ * Compare the item with every other chain holding the path: an item of a
+ * chain already recorded may never have been compared with them, its files
+ * were not available yet when its chain got recorded.
  */
 static struct pkg_job_universe_item *
 pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
-	struct pkg_job_universe_item *it, struct sipkey *k)
+	struct pkg_job_universe_item *it)
 {
+	universe_itemv_t *items, single, *uv1, *uv2;
+	struct pkg_job_universe_item *cit, *found = NULL, *item;
 	const char *uid1, *uid2;
-	struct pkg_job_universe_item *cit, *found = NULL;
-	struct sipkey nk = *k;
+	hash_entry *e;
 	bool recorded = false;
-	uint64_t hv;
+
+	e = hash_get(j->conflict_items, path);
+	if (e == NULL) {
+		hash_add(j->conflict_items, path, it, NULL);
+		return (NULL);
+	}
+	if (e->free_func == NULL) {
+		/* A single chain: look at its item as a vector of one */
+		item = e->value;
+		single = (universe_itemv_t){ .d = &item, .len = 1, .cap = 1 };
+		items = &single;
+	} else {
+		items = e->value;
+	}
 
 	uid1 = it->pkg->uid;
-	for (;; nk.k[0]++) {
-		hv = siphash24(path, strlen(path), &nk);
-		cit = conflict_items_find(j->conflict_items, hv);
-		if (cit == NULL) {
-			/* New entry */
-			if (!recorded)
-				conflict_items_insert(j->conflict_items, hv, it);
-			return (found);
-		}
-
-		/* Check the same package */
+	vec_foreach(*items, i) {
+		cit = items->d[i];
 		if (cit == it) {
 			recorded = true;
 			continue;
@@ -379,8 +341,8 @@ pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
 
 		uid2 = cit->pkg->uid;
 		if (STREQ(uid1, uid2)) {
-			/* The same upgrade chain, just upgrade item for speed */
-			conflict_items_replace(j->conflict_items, hv, it);
+			/* The same upgrade chain, keep the latest item */
+			items->d[i] = it;
 			recorded = true;
 			continue;
 		}
@@ -389,17 +351,27 @@ pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
 		if (pkg_get_conflict(it->pkg, uid2) != NULL)
 			continue;
 
-		/* Look up the universe vecs for both items */
-		universe_itemv_t *uv1 = pkg_jobs_universe_find(j->universe, uid1);
-		universe_itemv_t *uv2 = pkg_jobs_universe_find(j->universe, uid2);
+		uv1 = pkg_jobs_universe_find(j->universe, uid1);
+		uv2 = pkg_jobs_universe_find(j->universe, uid2);
 		if (uv1 != NULL && uv2 != NULL &&
 		    pkg_conflicts_register_chain(j, uv1, uv2, path))
 			found = cit;
-		else
-			pkg_debug(2, "found a collision on path %s between %s "
-			    "and %s, key: %lu", path, uid1, uid2,
-			    (unsigned long)nk.k[0]);
 	}
+	if (items == &single) {
+		if (recorded) {
+			e->value = item;
+			return (found);
+		}
+		/* Another chain holds the path: switch to a vector */
+		items = xcalloc(1, sizeof(*items));
+		vec_push(items, item);
+		e->value = items;
+		e->free_func = conflict_items_free;
+	}
+	if (!recorded)
+		vec_push(items, it);
+
+	return (found);
 }
 
 static void
@@ -415,7 +387,6 @@ pkg_conflicts_check_chain_conflict(struct pkg_job_universe_item *it,
 	struct pkg_job_universe_item *cun;
 	sqlite3_stmt *stmt = NULL;
 	struct pkg *p;
-	struct sipkey *k;
 
 	/*
 	 * A path is looked up for every file of the package: prepare the
@@ -427,9 +398,7 @@ pkg_conflicts_check_chain_conflict(struct pkg_job_universe_item *it,
 
 	vec_foreach(it->pkg->files, _fi) {
 		fcur = &it->pkg->files.d[_fi];
-		k = pkg_conflicts_sipkey_init();
-		/* Check in hash tree */
-		cun = pkg_conflicts_check_all_paths(j, fcur->path, it, k);
+		cun = pkg_conflicts_check_all_paths(j, fcur->path, it);
 
 		if (local != NULL) {
 			/* Filter only new files for remote packages */
