@@ -344,76 +344,62 @@ pkg_conflicts_check_local_path(const char *path, const char *uid,
 	return (p);
 }
 
-static struct pkg_job_universe_item *
-pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
-    struct pkg_job_universe_item *it, struct sipkey *k);
-
-static struct pkg_job_universe_item *
-pkg_conflicts_handle_collision(struct pkg_jobs *j, const char *path,
-    struct pkg_job_universe_item *it, struct sipkey *k,
-    const char *uid1, const char *uid2)
-{
-	struct sipkey nk;
-
-	pkg_debug(2, "found a collision on path %s between %s and %s, key: %lu",
-	    path, uid1, uid2, (unsigned long)k->k[0]);
-
-	nk = *k;
-	nk.k[0]++;
-	return (pkg_conflicts_check_all_paths(j, path, it, &nk));
-}
-
+/*
+ * A path is recorded once per upgrade chain holding it, under successive
+ * keys.  Compare the item with every other chain holding the path: an item
+ * of a chain already recorded may never have been compared with them, its
+ * files were not available yet when its chain got recorded.
+ */
 static struct pkg_job_universe_item *
 pkg_conflicts_check_all_paths(struct pkg_jobs *j, const char *path,
 	struct pkg_job_universe_item *it, struct sipkey *k)
 {
 	const char *uid1, *uid2;
-	struct pkg_job_universe_item *cit;
-	struct pkg_conflict *c;
+	struct pkg_job_universe_item *cit, *found = NULL;
+	struct sipkey nk = *k;
+	bool recorded = false;
 	uint64_t hv;
 
-	hv = siphash24(path, strlen(path), k);
-	cit = conflict_items_find(j->conflict_items, hv);
+	uid1 = it->pkg->uid;
+	for (;; nk.k[0]++) {
+		hv = siphash24(path, strlen(path), &nk);
+		cit = conflict_items_find(j->conflict_items, hv);
+		if (cit == NULL) {
+			/* New entry */
+			if (!recorded)
+				conflict_items_insert(j->conflict_items, hv, it);
+			return (found);
+		}
 
-	if (cit == NULL) {
-		/* New entry */
-		conflict_items_insert(j->conflict_items, hv, it);
-	}
-	else {
 		/* Check the same package */
-		if (cit == it)
-			return (NULL);
+		if (cit == it) {
+			recorded = true;
+			continue;
+		}
 
-		uid1 = it->pkg->uid;
 		uid2 = cit->pkg->uid;
 		if (STREQ(uid1, uid2)) {
 			/* The same upgrade chain, just upgrade item for speed */
 			conflict_items_replace(j->conflict_items, hv, it);
-			return (NULL);
+			recorded = true;
+			continue;
 		}
 
-		/* Here we can have either collision or a real conflict */
-		c = pkg_get_conflict(it->pkg, uid2);
-		if (c != NULL) {
-			/*
-			 * Collision found, change the key following the
-			 * Cuckoo principle
-			 */
-			return (pkg_conflicts_handle_collision(j, path, it, k, uid1, uid2));
-		}
+		/* The conflict with this chain is already known */
+		if (pkg_get_conflict(it->pkg, uid2) != NULL)
+			continue;
 
 		/* Look up the universe vecs for both items */
 		universe_itemv_t *uv1 = pkg_jobs_universe_find(j->universe, uid1);
 		universe_itemv_t *uv2 = pkg_jobs_universe_find(j->universe, uid2);
-		if (uv1 == NULL || uv2 == NULL ||
-		    !pkg_conflicts_register_chain(j, uv1, uv2, path)) {
-			return (pkg_conflicts_handle_collision(j, path, it, k, uid1, uid2));
-		}
-
-		return (cit);
+		if (uv1 != NULL && uv2 != NULL &&
+		    pkg_conflicts_register_chain(j, uv1, uv2, path))
+			found = cit;
+		else
+			pkg_debug(2, "found a collision on path %s between %s "
+			    "and %s, key: %lu", path, uid1, uid2,
+			    (unsigned long)nk.k[0]);
 	}
-
-	return (NULL);
 }
 
 static void
