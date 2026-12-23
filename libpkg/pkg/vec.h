@@ -163,6 +163,18 @@
 #define vec_len(v) \
 	(v)->len
 
+/* Make room for n elements at once, when their number is known */
+#define vec_reserve(v, n)                                          \
+	do {                                                       \
+		if ((v)->cap < (size_t)(n)) {                      \
+			(v)->cap = (n);                            \
+			(v)->d = realloc((v)->d,                   \
+			    (v)->cap * sizeof(*(v)->d));           \
+			if ((v)->d == NULL)                        \
+				abort();                           \
+		}                                                  \
+	} while (0)
+
 #define DEFINE_VEC_INSERT_SORTED_PROTO(type, name, element_type) \
 	element_type *name##_insert_sorted(type *v, element_type el)
 

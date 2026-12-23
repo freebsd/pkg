@@ -478,6 +478,9 @@ pkg_obj(struct pkg *pkg, const ucl_object_t *obj, uint32_t attr)
 	size_t len;
 
 	dbg(3, "%s", "parsing object");
+	/* Allocate the files at once, their number is known */
+	if (attr == MANIFEST_FILES)
+		vec_reserve(&pkg->files, pkg->files.len + obj->len);
 	while ((cur = ucl_iterate_object(obj, &it, true))) {
 		key = ucl_object_key(cur);
 		if (key == NULL)

@@ -401,12 +401,28 @@ pkgdb_load_files(sqlite3 *sqlite, struct pkg *pkg)
 		"  FROM config_files"
 		"  WHERE package_id = ?1"
 		"  ORDER BY PATH ASC";
+	const char	 sqlcount[] = ""
+		"SELECT count(*) FROM files WHERE package_id = ?1";
 
 	assert( pkg != NULL);
 	assert(pkg->type == PKG_INSTALLED);
 
 	if (pkg->flags & PKG_LOAD_FILES)
 		return (EPKG_OK);
+
+	/*
+	 * Allocate the files at once: growing the vector of a package with
+	 * many files wastes up to half of it and leaves the allocator with
+	 * the freed copies.
+	 */
+	stmt = prepare_sql(sqlite, sqlcount);
+	if (stmt == NULL)
+		return (EPKG_FATAL);
+	sqlite3_bind_int64(stmt, 1, pkg->id);
+	if (sqlite3_step(stmt) == SQLITE_ROW)
+		vec_reserve(&pkg->files,
+		    pkg->files.len + sqlite3_column_int64(stmt, 0));
+	sqlite3_finalize(stmt);
 
 	stmt = prepare_sql(sqlite, sql);
 	if (stmt == NULL)
