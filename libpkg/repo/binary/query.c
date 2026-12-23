@@ -246,61 +246,61 @@ populate_pkg_from_stmt(sqlite3_stmt *stmt, struct pkg *pkg)
 	for (icol = 0; icol < sqlite3_column_count(stmt); icol++) {
 		const char *colname = sqlite3_column_name(stmt, icol);
 
-		if (strcmp(colname, "id") == 0)
+		if (STREQ(colname, "id"))
 			pkg->id = sqlite3_column_int64(stmt, icol);
-		else if (strcmp(colname, "origin") == 0) {
+		else if (STREQ(colname, "origin")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->origin);
 			pkg->origin = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "name") == 0) {
+		} else if (STREQ(colname, "name")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->name);
 			pkg->name = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "version") == 0) {
+		} else if (STREQ(colname, "version")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->version);
 			pkg->version = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "comment") == 0) {
+		} else if (STREQ(colname, "comment")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->comment);
 			pkg->comment = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "uniqueid") == 0) {
+		} else if (STREQ(colname, "uniqueid")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->uid);
 			pkg->uid = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "prefix") == 0) {
+		} else if (STREQ(colname, "prefix")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->prefix);
 			pkg->prefix = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "desc") == 0) {
+		} else if (STREQ(colname, "desc")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->desc);
 			pkg->desc = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "arch") == 0) {
+		} else if (STREQ(colname, "arch")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->abi);
 			pkg->abi = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "maintainer") == 0) {
+		} else if (STREQ(colname, "maintainer")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->maintainer);
 			pkg->maintainer = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "www") == 0) {
+		} else if (STREQ(colname, "www")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->www);
 			pkg->www = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "flatsize") == 0)
+		} else if (STREQ(colname, "flatsize"))
 			pkg->flatsize = sqlite3_column_int64(stmt, icol);
-		else if (strcmp(colname, "pkgsize") == 0)
+		else if (STREQ(colname, "pkgsize"))
 			pkg->pkgsize = sqlite3_column_int64(stmt, icol);
-		else if (strcmp(colname, "cksum") == 0) {
+		else if (STREQ(colname, "cksum")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->sum);
 			pkg->sum = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "manifestdigest") == 0) {
+		} else if (STREQ(colname, "manifestdigest")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->digest);
 			pkg->digest = val ? xstrdup((const char *)val) : NULL;
-		} else if (strcmp(colname, "repopath") == 0) {
+		} else if (STREQ(colname, "repopath")) {
 			val = sqlite3_column_text(stmt, icol);
 			free(pkg->repopath);
 			pkg->repopath = val ? xstrdup((const char *)val) : NULL;

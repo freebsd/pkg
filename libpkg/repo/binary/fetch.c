@@ -128,7 +128,7 @@ pkg_repo_binary_create_symlink(struct pkg *pkg, const char *fname,
 			    sizeof(link_target) - 1);
 			if (link_len > 0) {
 				link_target[link_len] = '\0';
-				if (strcmp(link_target, dest_fname) == 0)
+				if (STREQ(link_target, dest_fname))
 					return (EPKG_OK);
 			}
 			pkg_debug(1, "Replacing symlink %s (was -> %s, now -> %s)",

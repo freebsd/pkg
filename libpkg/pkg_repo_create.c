@@ -563,7 +563,7 @@ read_ucl_dir(struct pkg_repo_create *prc, const char *path, ucl_object_t *schema
 		ext = strrchr(e->d_name, '.');
 		if (ext == NULL)
 			continue;
-		if (strcmp(ext, ".ucl") != 0)
+		if (!STREQ(ext, ".ucl"))
 			continue;
 		/* only regular files are considered */
 		if (fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {

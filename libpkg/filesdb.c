@@ -839,7 +839,7 @@ fdb_prefix_range(struct pkg_filesdb *fdb, const char *prefix, size_t *first,
 		else
 			hi = mid;
 	}
-	if (lo < fdb->blocks.len && strcmp(fdb->blocks.d[lo].first, prefix) == 0)
+	if (lo < fdb->blocks.len && STREQ(fdb->blocks.d[lo].first, prefix))
 		*first = lo;
 	else if (lo > 0)
 		*first = lo - 1;

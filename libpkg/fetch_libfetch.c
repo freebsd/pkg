@@ -290,7 +290,7 @@ libfetch_open(struct pkg_repo *repo, struct fetch_item *fi)
 		}
 		if (repo->srv == NULL) {
 			if (u->port == 0)
-				u->port = strcmp(u->scheme, "https") == 0 ?
+				u->port = STREQ(u->scheme, "https") ?
 				    443 : 80;
 		} else {
 			srv_current = repo->srv;
@@ -298,7 +298,7 @@ libfetch_open(struct pkg_repo *repo, struct fetch_item *fi)
 	} else if (repo->mirror_type == HTTP &&
 	    strncmp(u->scheme, "http", 4) == 0) {
 		if (u->port == 0) {
-			if (strcmp(u->scheme, "https") == 0)
+			if (STREQ(u->scheme, "https"))
 				u->port = 443;
 			else
 				u->port = 80;

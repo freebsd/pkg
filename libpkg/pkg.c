@@ -1524,7 +1524,7 @@ pkg_check_meta(struct stat *st, const char *uname, const char *gname,
 	if (S_ISLNK(st->st_mode) != (fs_symlink_target[0] != '\0'))
 		file_status |= FILE_META_MISMATCH_SYMLINK;
 	else if (S_ISLNK(st->st_mode) &&
-	    strcmp(db_symlink_target ? db_symlink_target : "", fs_symlink_target) != 0)
+	    !STREQ(db_symlink_target ? db_symlink_target : "", fs_symlink_target))
 		file_status |= FILE_META_MISMATCH_SYMLINK;
 
 	return file_status;

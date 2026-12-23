@@ -90,7 +90,7 @@ backup_remove_file_entry(struct pkg *pkg, const char *libname)
 	for (size_t i = 0; i < vec_len(&pkg->files); i++) {
 		const char *fname = strrchr(pkg->files.d[i].path, '/');
 
-		if (fname == NULL || strcmp(fname + 1, libname) != 0)
+		if (fname == NULL || !STREQ(fname + 1, libname))
 			continue;
 		pkg_file_free_content(&pkg->files.d[i]);
 		vec_remove(&pkg->files, i);

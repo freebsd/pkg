@@ -1258,7 +1258,7 @@ pkg_jobs_need_upgrade(charv_t *system_shlibs, struct pkg *rp, struct pkg *lp)
 			const char *rorig = rp->depends.d[ri].origin;
 			if (lorig != rorig &&
 			    (lorig == NULL || rorig == NULL ||
-			     strcmp(lorig, rorig) != 0)) {
+			     !STREQ(lorig, rorig))) {
 				sb_printf(&diff, "%s%s (origin changed)",
 				    nd ? ", " : "", rp->depends.d[ri].name);
 				nd++;

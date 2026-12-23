@@ -1116,7 +1116,7 @@ pkg_jobs_universe_get_upgrade_candidates(struct pkg_jobs_universe *universe,
 
 	while (pkgdb_it_next(it, &pkg, flag) == EPKG_OK) {
 
-		if (version != NULL && strcmp(pkg->version, version) != 0)
+		if (version != NULL && !STREQ(pkg->version, version))
 			continue;
 
 		if (force) {

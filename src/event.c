@@ -478,7 +478,7 @@ event_cb_fetch_begin(struct pkg_event *ev, int *debug __unused)
 				(int)(tmp - filename), filename);
 	else {
 		tmp = strrchr(filename, '.');
-		if (tmp != NULL && strcmp(tmp, ".pkg") == 0)
+		if (tmp != NULL && STREQ(tmp, ".pkg"))
 			sb_printf(&msg_buf, "Fetching %.*s",
 					(int)(tmp - filename), filename);
 		else

@@ -1471,7 +1471,7 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 		o = NULL;
 		key = ucl_object_key(cur);
 		/* Skip configuration file path */
-		if (strcmp(key, c[0].key) == 0)
+		if (STREQ(key, c[0].key))
 			continue;
 		val = getenv(key);
 		if (val == NULL)
