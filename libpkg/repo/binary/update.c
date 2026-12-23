@@ -47,7 +47,6 @@
 #include "private/utils.h"
 #include "private/pkgdb.h"
 #include "private/pkg.h"
-#include "private/json.h"
 #include "binary.h"
 #include "binary_private.h"
 
@@ -583,27 +582,187 @@ rollback_repo(void *data)
 	unlink(path);
 }
 
-static int
-dump_json(struct pkg_repo *repo, const char *line, jsmntok_t *tok, const char *dst_name)
+/*
+ * The data catalogue is a single json object:
+ *
+ *	{"groups":[...],"expired_packages":[...],"packages":[{...},...]}
+ *
+ * It is only split here, each package being parsed and validated by
+ * libucl: only the strings and the nesting of the values are followed.
+ */
+static size_t
+json_skip_ws(const char *s, size_t len, size_t i)
 {
-	if (tok->type != JSMN_ARRAY) {
-		pkg_emit_error("Invalid %s, expecting an array", dst_name);
-		return (1);
-	}
-	if (tok->size == 0) {
-		return (1);
-	}
-	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL)
-		return (0);
-	int fd = openat(repo->dfd, dst_name, O_CREAT|O_TRUNC|O_RDWR, 0644);
-	if (fd == -1) {
-		pkg_emit_errno("openat", "repo dump_json");
-	}
-	FILE *f = fdopen(fd, "w");
-	fprintf(f, "%.*s", jsmn_toklen(tok), line + tok->start);
-	fclose(f);
+	while (i < len && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' ||
+	    s[i] == '\r'))
+		i++;
+	return (i);
+}
 
-	return (0);
+/*
+ * Return the position right after the value starting at s[i], or i if
+ * there is no value there or it is truncated.
+ */
+static size_t
+json_skip_value(const char *s, size_t len, size_t i)
+{
+	size_t depth = 0, start = i;
+	bool instr = false;
+
+	for (; i < len; i++) {
+		if (instr) {
+			if (s[i] == '\\')
+				i++;
+			else if (s[i] == '"') {
+				instr = false;
+				if (depth == 0)
+					return (i + 1);
+			}
+			continue;
+		}
+		switch (s[i]) {
+		case '"':
+			instr = true;
+			break;
+		case '{':
+		case '[':
+			depth++;
+			break;
+		case '}':
+		case ']':
+			if (depth == 0)
+				return (i);
+			if (--depth == 0)
+				return (i + 1);
+			break;
+		case ',':
+		case ' ':
+		case '\t':
+		case '\n':
+		case '\r':
+			if (depth == 0)
+				return (i);
+			break;
+		}
+	}
+	/* a scalar may end with the data, nothing else may */
+	return (depth == 0 && !instr ? i : start);
+}
+
+static bool
+json_is_array(const char *s, size_t len)
+{
+	return (len >= 2 && s[0] == '[' && s[len - 1] == ']');
+}
+
+static void
+dump_json(struct pkg_repo *repo, const char *val, size_t len,
+    const char *dst_name)
+{
+	FILE *f;
+	int fd;
+
+	if (!json_is_array(val, len)) {
+		pkg_emit_error("Invalid %s, expecting an array", dst_name);
+		return;
+	}
+	/* an empty array: nothing to write */
+	if (json_skip_ws(val, len - 1, 1) == len - 1)
+		return;
+	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL)
+		return;
+	fd = openat(repo->dfd, dst_name, O_CREAT|O_TRUNC|O_RDWR, 0644);
+	if (fd == -1) {
+		pkg_emit_errno("openat", dst_name);
+		return;
+	}
+	f = fdopen(fd, "w");
+	fprintf(f, "%.*s", (int)len, val);
+	fclose(f);
+}
+
+static bool
+json_key_is(const char *key, size_t keylen, const char *str)
+{
+	return (keylen == strlen(str) && memcmp(key, str, keylen) == 0);
+}
+
+static int
+pkg_repo_binary_add_from_data(sqlite3 *sqlite, struct pkg_repo *repo,
+    const char *s, size_t len, int *cnt)
+{
+	const char *key;
+	size_t i, end, keylen;
+	int rc;
+
+	i = json_skip_ws(s, len, 0);
+	if (i >= len || s[i] != '{') {
+		pkg_emit_error("Invalid data (expecting a json object)");
+		return (EPKG_FATAL);
+	}
+	i = json_skip_ws(s, len, i + 1);
+	if (i < len && s[i] == '}')
+		return (EPKG_OK);
+
+	for (;;) {
+		if (i >= len || s[i] != '"' ||
+		    (end = json_skip_value(s, len, i)) == i)
+			goto invalid;
+		key = s + i + 1;
+		keylen = end - i - 2;
+		i = json_skip_ws(s, len, end);
+		if (i >= len || s[i] != ':')
+			goto invalid;
+		i = json_skip_ws(s, len, i + 1);
+
+		if (json_key_is(key, keylen, "packages") && i < len &&
+		    s[i] == '[') {
+			i = json_skip_ws(s, len, i + 1);
+			while (i < len && s[i] != ']') {
+				end = json_skip_value(s, len, i);
+				if (end == i || s[i] != '{')
+					goto invalid;
+				(*cnt)++;
+				if ((*cnt % 10) == 0 &&
+				    pkg_emit_progress_tick(i, len) != 0)
+					return (EPKG_OK);
+				rc = pkg_repo_binary_add_from_string(sqlite,
+				    s + i, end - i, repo);
+				if (rc != EPKG_OK)
+					return (rc);
+				i = json_skip_ws(s, len, end);
+				if (i < len && s[i] == ',')
+					i = json_skip_ws(s, len, i + 1);
+				else if (i >= len || s[i] != ']')
+					goto invalid;
+			}
+			if (i >= len)
+				goto invalid;
+			end = i + 1;
+		} else {
+			end = json_skip_value(s, len, i);
+			if (end == i)
+				goto invalid;
+			if (json_key_is(key, keylen, "groups"))
+				dump_json(repo, s + i, end - i, "groups.ucl");
+			else if (json_key_is(key, keylen, "expired_packages"))
+				dump_json(repo, s + i, end - i,
+				    "expired_packages");
+		}
+
+		i = json_skip_ws(s, len, end);
+		if (i < len && s[i] == '}')
+			break;
+		if (i >= len || s[i] != ',')
+			goto invalid;
+		i = json_skip_ws(s, len, i + 1);
+	}
+	pkg_emit_progress_tick(len, len);
+
+	return (EPKG_OK);
+invalid:
+	pkg_emit_error("Invalid data");
+	return (EPKG_FATAL);
 }
 
 static int
@@ -717,60 +876,10 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 
 	in_trans = true;
 	if (line != NULL) {
-		jsmn_parser p;
-		jsmntok_t *tok;
-		jsmn_init(&p);
-		int tokcount = jsmn_parse(&p, line, linelen, NULL, 0);
-		if (tokcount < 0) {
-			pkg_emit_error("Invalid data");
-			rc = EPKG_FATAL;
+		rc = pkg_repo_binary_add_from_data(sqlite, repo, line, linelen,
+		    &cnt);
+		if (rc != EPKG_OK)
 			goto cleanup;
-		}
-		tok = xcalloc(tokcount, sizeof(*tok));
-		jsmn_init(&p);
-		tokcount = jsmn_parse(&p, line, linelen, tok, tokcount);
-		if (tokcount < 0) {
-			pkg_emit_error("Invalid data");
-			free(tok);
-			rc = EPKG_FATAL;
-			goto cleanup;
-		}
-		tokcount = p.toknext;
-		if (tok->type != JSMN_OBJECT) {
-			pkg_emit_error("Invalid data (expecting a json object)");
-			free(tok);
-			rc = EPKG_FATAL;
-			goto cleanup;
-		}
-		int i = 0;
-		while ((i = jsmntok_nextchild(tok, tokcount, 0, i)) > 0) {
-			jsmntok_t *key = tok + i;
-			jsmntok_t *value = tok + i +1;
-
-			if (key->type != JSMN_STRING) {
-				continue;
-			}
-			if (jsmntok_stringeq(key, line, "groups")) {
-				dump_json(repo, line, value, "groups.ucl");
-			} else if (jsmntok_stringeq(key, line, "expired_packages")) {
-				dump_json(repo, line, value, "expired_packages");
-			} else if (jsmntok_stringeq(key, line, "packages")) {
-				if (value->type == JSMN_ARRAY) {
-					int j = i + 1;
-					while ((j = jsmntok_nextchild(tok, tokcount, i + 1, j)) > 0) {
-						jsmntok_t *jobj = tok + j;
-						cnt++;
-						if ((cnt % 10) == 0)
-							cancel = pkg_emit_progress_tick(cnt, value->size);
-						rc = pkg_repo_binary_add_from_string(sqlite, line + jobj->start, jsmn_toklen(jobj), repo);
-						if (rc != EPKG_OK || cancel != 0)
-							break;
-					}
-					pkg_emit_progress_tick(cnt, value->size);
-				}
-			}
-		}
-		free(tok);
 	}
 	if (f != NULL) {
 		while ((linelen = getline(&line, &linecap, f)) > 0) {

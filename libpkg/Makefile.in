@@ -64,7 +64,6 @@ SRCS=	backup_lib.c \
 	triggers.c \
 	hash.c \
 	yuarel.c \
-	json.c \
 	sb.c \
 	stringset.c
 
