@@ -589,10 +589,8 @@ do_extract_dir(struct pkg_add_context* context, struct archive *a __unused, stru
 	d->perm = aest->st_mode;
 	d->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
 	d->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
-	free(d->uname);
-	d->uname = xstrdup(archive_entry_uname(ae));
-	free(d->gname);
-	d->gname = xstrdup(archive_entry_gname(ae));
+	d->uname = pkg_intern(archive_entry_uname(ae));
+	d->gname = pkg_intern(archive_entry_gname(ae));
 	d->time[0] = aest->st_atim;
 	d->time[1] = aest->st_mtim;
 	archive_entry_fflags(ae, &d->fflags, &clear);

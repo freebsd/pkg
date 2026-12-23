@@ -216,8 +216,8 @@ typedef vec_t(struct pkg_config_file) pkg_configfilev_t;
 
 struct pkg_dir {
 	char		*path;
-	char		*uname;
-	char		*gname;
+	const char	*uname;		/* from pkg_intern() */
+	const char	*gname;		/* from pkg_intern() */
 	mode_t		 perm;
 	u_long		 fflags;
 	uid_t		 uid;

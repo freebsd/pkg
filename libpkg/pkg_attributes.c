@@ -89,8 +89,6 @@ void
 pkg_dir_free_content(struct pkg_dir *dir)
 {
 	free(dir->path);
-	free(dir->uname);
-	free(dir->gname);
 }
 
 void

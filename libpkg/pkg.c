@@ -707,11 +707,8 @@ pkg_adddir_attr(struct pkg *pkg, const char *path, const char *uname,
 	memset(&d, 0, sizeof(d));
 	d.path = xstrdup(path);
 
-	if (uname != NULL)
-		d.uname = xstrdup(uname);
-
-	if (gname != NULL)
-		d.gname = xstrdup(gname);
+	d.uname = pkg_intern(uname);
+	d.gname = pkg_intern(gname);
 
 	if (perm != 0)
 		d.perm = perm;
