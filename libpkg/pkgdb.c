@@ -22,6 +22,7 @@
 
 #include <sys/param.h>
 #include <sys/mount.h>
+#include <sys/stat.h>
 
 #include <assert.h>
 #include <errno.h>
@@ -954,12 +955,48 @@ _dbdir_trim_path(const char*path)
 	return (path);
 }
 
+/*
+ * SQLite gives the -wal and -shm sidecars the mode of the database: it
+ * creates them with it, then fchmod()s them to it to ignore the umask.  A
+ * database made read-only by its owner then gets read-only sidecars,
+ * which are left behind by the readers and which nothing can write to
+ * once the database is writable again.  The owner of the sidecars always
+ * has to be able to write to them: add the owner write bit when SQLite
+ * creates a file or sets its mode.
+ */
+static bool
+_dbdir_is_sidecar(const char *path)
+{
+	return (str_ends_with(path, "-wal") || str_ends_with(path, "-shm"));
+}
+
 static int
 _dbdir_open(const char *path, int flags, int mode)
 {
 	int dfd = pkg_get_dbdirfd();
+	const char *p = _dbdir_trim_path(path);
+	struct stat st;
+	int fd;
 
-	return (openat(dfd, _dbdir_trim_path(path), flags | O_CLOEXEC, mode));
+	if ((flags & O_CREAT) != 0)
+		mode |= S_IWUSR;
+	fd = openat(dfd, p, flags | O_CLOEXEC, mode);
+
+	/* A sidecar left read-only before: its owner can repair it. */
+	if (fd == -1 && errno == EACCES && (flags & O_ACCMODE) != O_RDONLY &&
+	    _dbdir_is_sidecar(p) &&
+	    fstatat(dfd, p, &st, AT_SYMLINK_NOFOLLOW) == 0 &&
+	    S_ISREG(st.st_mode) && st.st_uid == geteuid() &&
+	    fchmodat(dfd, p, (st.st_mode & 07777) | S_IWUSR,
+	    AT_SYMLINK_NOFOLLOW) == 0)
+		fd = openat(dfd, p, flags | O_CLOEXEC, mode);
+	return (fd);
+}
+
+static int
+_dbdir_fchmod(int fd, mode_t mode)
+{
+	return (fchmod(fd, mode | S_IWUSR));
 }
 
 static int
@@ -1040,6 +1077,7 @@ pkgdb_syscall_overload(void)
 
 	vfs = sqlite3_vfs_find(NULL);
 	vfs->xSetSystemCall(vfs, "open", (sqlite3_syscall_ptr)_dbdir_open);
+	vfs->xSetSystemCall(vfs, "fchmod", (sqlite3_syscall_ptr)_dbdir_fchmod);
 	vfs->xSetSystemCall(vfs, "access", (sqlite3_syscall_ptr)_dbdir_access);
 	vfs->xSetSystemCall(vfs, "stat", (sqlite3_syscall_ptr)_dbdir_stat);
 	vfs->xSetSystemCall(vfs, "lstat", (sqlite3_syscall_ptr)_dbdir_lstat);

@@ -4,6 +4,7 @@
 
 tests_init \
 	old_db_readonly \
+	old_db_restored \
 	old_db_writable
 
 # Populate the local database with a package, then turn it into what an
@@ -47,6 +48,22 @@ old_db_readonly_body()
 	# ... without modifying it
 	atf_check -e empty -o inline:"37\n" -s exit:0 \
 	    sh -c "echo 'PRAGMA user_version;' | pkg shell"
+}
+
+# Reading the database made read-only must not prevent its migration once
+# it is writable again
+old_db_restored_body()
+{
+	old_db_setup
+
+	test $(id -u) != 0 || atf_skip "root can always write to the database"
+	chmod a-w local.sqlite
+	atf_check -e empty -o match:"^test-1 " -s exit:0 pkg info
+	chmod u+w local.sqlite
+
+	atf_check -e empty -o match:"^test-1 " -s exit:0 pkg info
+	atf_check -e empty -o inline:"view|flavors\n" -s exit:0 sh -c \
+	    "echo \"SELECT type, name FROM sqlite_master WHERE name = 'flavors';\" | pkg shell"
 }
 
 old_db_writable_body()
