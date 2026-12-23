@@ -11,7 +11,10 @@ tests_init \
 	config_fileexist_notinpkg \
 	config_hardlink \
 	config_morecomplicated \
-	config_register_only_reinstall
+	config_register_only_reinstall \
+	config_moves_package \
+	config_moves_package_unmodified \
+	config_moves_package_conflict
 
 config_body()
 {
@@ -392,4 +395,75 @@ config_register_only_reinstall_body()
 	atf_check \
 		-o inline:"entry\naddition\n" \
 		cat ${TMPDIR}/target/${TMPDIR}/a
+}
+
+# Install test-1 shipping the config file a with "entry", let $1 modify it,
+# then upgrade to test-2 which no longer ships it while the new other-1,
+# which test-2 requires, ships it with the content $2 (PR 296383).  $3 is
+# the expected stderr of the upgrade, empty by default.
+config_moves_setup()
+{
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	echo "@config ${TMPDIR}/a" > plist
+	printf "entry\nline\n" > a
+	atf_check pkg create -M test.ucl -p plist
+
+	mkdir ${TMPDIR}/target
+	unset PKG_DBDIR
+	atf_check \
+		pkg -o REPOS_DIR=/dev/null -r ${TMPDIR}/target install -qy ${TMPDIR}/test-1.pkg
+	eval "$1"
+
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg "other" "other" "1"
+	echo "@config ${TMPDIR}/a" > plist
+	printf "$2" > a
+	atf_check pkg create -M other.ucl -p plist
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "2"
+	cat << EOF >> test.ucl
+deps: { other: { origin: other, version: "1" } }
+EOF
+	touch b
+	echo "${TMPDIR}/b" > plist
+	atf_check pkg create -M test.ucl -p plist
+
+	atf_check -o ignore pkg repo .
+	mkdir reposconf
+	echo "local: { url: file://${TMPDIR} }" > reposconf/local.conf
+	atf_check -o ignore -e "${3:-empty}" \
+		pkg -o REPOS_DIR=${TMPDIR}/reposconf -r ${TMPDIR}/target upgrade -y
+	atf_check -o inline:"other-1\n" \
+		pkg -r ${TMPDIR}/target which -q ${TMPDIR}/a
+}
+
+# The local modifications of a config file moving to another package are
+# merged as for an upgrade of the same package.
+config_moves_package_body()
+{
+	config_moves_setup 'echo addition >> ${TMPDIR}/target/${TMPDIR}/a' \
+	    "entry 2\nline\n"
+	atf_check -o inline:"entry 2\nline\naddition\n" \
+		cat ${TMPDIR}/target/${TMPDIR}/a
+	test ! -e ${TMPDIR}/target/${TMPDIR}/a.pkgsave || atf_fail "a.pkgsave"
+}
+
+# An unmodified config file just gets the content of its new package.
+config_moves_package_unmodified_body()
+{
+	config_moves_setup : "entry 2\nline\n"
+	atf_check -o inline:"entry 2\nline\n" \
+		cat ${TMPDIR}/target/${TMPDIR}/a
+	test ! -e ${TMPDIR}/target/${TMPDIR}/a.pkgsave || atf_fail "a.pkgsave"
+}
+
+# When the merge fails, the local file is kept and the new one is
+# installed next to it.
+config_moves_package_conflict_body()
+{
+	config_moves_setup \
+	    'printf "local\nline\n" > ${TMPDIR}/target/${TMPDIR}/a' \
+	    "entry 2\nline\n" "match:Unable to merge configuration file"
+	atf_check -o inline:"local\nline\n" \
+		cat ${TMPDIR}/target/${TMPDIR}/a
+	atf_check -o inline:"entry 2\nline\n" \
+		cat ${TMPDIR}/target/${TMPDIR}/a.pkgnew
 }

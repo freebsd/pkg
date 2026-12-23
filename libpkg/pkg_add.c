@@ -209,19 +209,33 @@ attempt_to_merge(int rootfd, struct pkg_config_file *rcf, struct pkg *local,
 	char *localconf = NULL;
 	off_t sz;
 	char *localsum;
+	struct pkg_config_file moved = { 0 };
+	char *base;
 
-	if (local == NULL) {
-		pkg_debug(3, "No local package");
-		if (fstatat(rootfd, RELATIVE_PATH(rcf->path), &st, 0) == 0) {
-			rcf->status = MERGE_NOT_LOCAL;
+	if (local == NULL || !pkg_is_config_file(local, rcf->path, &lf, &lcf)) {
+		/*
+		 * Taken over from another package of the transaction: merge
+		 * against the pristine content of the previous owner.
+		 */
+		base = hash_get_value(ctx.moved_config_files, rcf->path);
+		if (base != NULL) {
+			pkg_debug(3, "Configuration file moved from another package");
+			lf = NULL;
+			moved.path = rcf->path;
+			moved.content = base;
+			lcf = &moved;
+			rcf->moved = true;
+		} else if (local == NULL) {
+			pkg_debug(3, "No local package");
+			if (fstatat(rootfd, RELATIVE_PATH(rcf->path), &st, 0) == 0) {
+				rcf->status = MERGE_NOT_LOCAL;
+			}
+			return;
+		} else {
+			pkg_debug(3, "Corresponding file in local package not a config file");
+			rcf->status = MERGE_FAILED;
+			return;
 		}
-		return;
-	}
-
-	if (!pkg_is_config_file(local, rcf->path, &lf, &lcf)) {
-		pkg_debug(3, "Corresponding file in local package not a config file");
-		rcf->status = MERGE_FAILED;
-		return;
 	}
 
 	if (lcf->content == NULL) {
@@ -236,7 +250,14 @@ attempt_to_merge(int rootfd, struct pkg_config_file *rcf, struct pkg *local,
 	pkg_debug(2, "size: %jd vs %jd", (intmax_t)sz, (intmax_t)strlen(lcf->content));
 
 	lcf_len = strlen(lcf->content);
-	if (sz == lcf_len) {
+	if (lf == NULL) {
+		/* No checksum for a moved file, compare its content */
+		if ((size_t)sz == lcf_len &&
+		    memcmp(localconf, lcf->content, lcf_len) == 0) {
+			pkg_debug(2, "Moved configuration file not modified");
+			goto ret;
+		}
+	} else if (sz == lcf_len) {
 		pkg_debug(2, "Ancient vanilla and deployed conf are the same size testing checksum");
 		const char *expected = lf->sum;
 		pkg_checksum_type_t sum_type;
@@ -1327,7 +1348,12 @@ pkg_extract_finalize(struct pkg_add_context *context)
 			}
 #endif
 			/* if the files does not belong to any package, we do save it */
-			if (f->previous == PKG_FILE_SAVE) {
+			/*
+			 * A configuration file taken over from another package
+			 * has been merged: the previous content is not lost.
+			 */
+			if (f->previous == PKG_FILE_SAVE &&
+			    (f->config == NULL || !f->config->moved)) {
 				backup_file_if_needed(pkg, f);
 			}
 			unlinkat(pkg->rootfd, RELATIVE_PATH(fto), 0);

@@ -2295,6 +2295,52 @@ pkg_jobs_run_pre_transaction_scripts(struct pkg_jobs *j)
 	return (EPKG_OK);
 }
 
+/*
+ * The configuration files a package of the transaction takes over from
+ * another installed package: keep the pristine content of the previous
+ * owner, the base of the 3-way merge, before it gets removed or upgraded.
+ */
+static void
+pkg_jobs_find_moved_config_files(struct pkg_jobs *j)
+{
+	vec_foreach(j->jobs, i) {
+		struct pkg_solved *ps = j->jobs.d[i];
+		struct pkg *p;
+
+		if (ps->type == PKG_SOLVED_DELETE ||
+		    ps->type == PKG_SOLVED_UPGRADE_REMOVE ||
+		    ps->type == PKG_SOLVED_FETCH)
+			continue;
+		p = ps->items[0]->pkg;
+		if (pkgdb_ensure_loaded(j->db, p, PKG_LOAD_FILES) != EPKG_OK)
+			continue;
+		vec_foreach(p->config_files, ci) {
+			const char *path = p->config_files.d[ci].path;
+			struct pkg_config_file *cf;
+			struct pkgdb_it *it;
+			struct pkg *owner = NULL;
+
+			if ((it = pkgdb_query_which(j->db, path, false)) == NULL)
+				continue;
+			if (pkgdb_it_next(it, &owner,
+			    PKG_LOAD_BASIC|PKG_LOAD_FILES) == EPKG_OK &&
+			    !STREQ(owner->name, p->name) &&
+			    (cf = pkg_get_config_file(owner, path)) != NULL &&
+			    cf->content != NULL) {
+				pkg_debug(1, "%s takes the configuration file "
+				    "%s over from %s", p->name, path,
+				    owner->name);
+				char *content = xstrdup(cf->content);
+				if (!hash_safe_add(ctx.moved_config_files, path,
+				    content, free))
+					free(content);
+			}
+			pkg_free(owner);
+			pkgdb_it_free(it);
+		}
+	}
+}
+
 static int
 pkg_jobs_execute(struct pkg_jobs *j)
 {
@@ -2339,6 +2385,8 @@ pkg_jobs_execute(struct pkg_jobs *j)
 	retcode = pkg_jobs_schedule(j);
 	if (retcode != EPKG_OK)
 		return (retcode);
+
+	pkg_jobs_find_moved_config_files(j);
 
 	total_actions = j->jobs.len;
 	vec_foreach(j->jobs, i) {
@@ -2421,6 +2469,8 @@ finish:
 	pkg_deferred_rc_execute(&j->rc);
 
 cleanup:
+	hash_destroy(ctx.moved_config_files);
+	ctx.moved_config_files = NULL;
 	pkgdb_release_lock(j->db, PKGDB_LOCK_EXCLUSIVE);
 	dbg(1, "execute done");
 

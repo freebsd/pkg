@@ -144,6 +144,11 @@ struct pkg_ctx {
 	stringset_t *touched_dir_hash;
 	bool defer_triggers;
 	bool repo_accept_legacy_pkg;
+	/*
+	 * During a transaction, the configuration files a package takes over
+	 * from another one: path -> pristine content of the previous owner.
+	 */
+	hash_t *moved_config_files;
 	ip_version_t ip;
 	struct pkg_abi abi;
 	bool ischrooted;
@@ -205,6 +210,7 @@ struct pkg_config_file {
 	char *content;
 	char *newcontent;
 	merge_status status;
+	bool moved;	/* merged against the file of another package */
 };
 
 typedef vec_t(struct pkg_config_file) pkg_configfilev_t;

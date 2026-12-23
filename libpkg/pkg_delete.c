@@ -442,16 +442,18 @@ pkg_delete_file(struct pkg *pkg, struct pkg_file *file)
  * remove configuration files.  For now, keep them if the replacement package
  * contains a configuration file at the same path.
  *
- * Note, this currently doesn't handle the case where a configuration file
- * participates in the conflict, i.e., it moves from one package to another.
+ * A configuration file another package of the transaction takes over is kept
+ * as well, to be merged into the version of its new package.
  */
 static bool
 pkg_delete_skip_config(struct pkg *pkg, struct pkg *rpkg, struct pkg_file *file,
     int flags)
 {
-	if ((flags & PKG_DELETE_UPGRADE) == 0)
-		return (false);
 	if (pkg_get_config_file(pkg, file->path) == NULL)
+		return (false);
+	if (hash_get_value(ctx.moved_config_files, file->path) != NULL)
+		return (true);
+	if ((flags & PKG_DELETE_UPGRADE) == 0)
 		return (false);
 	if (pkg_get_config_file(rpkg, file->path) == NULL)
 		return (false);
