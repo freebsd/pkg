@@ -17,38 +17,6 @@ tests_init \
 	srv_fallback
 
 
-httpd_startup() {
-	pidfile=${TMPDIR}/http.pid
-	statusfile=${TMPDIR}/http.status
-	: > ${pidfile}
-	: > ${statusfile}
-
-	DIR=$1
-	python3 -u -m http.server -d "${DIR}" --bind 127.0.0.1 0 > ${statusfile} &
-	jobs -p %1 > ${pidfile}
-	# a crude way to wait for its startup, I can't think of anything better
-	while kill -s 0 %1 && ! [ -s ${statusfile} ]; do
-	    sleep .1
-	done
-        url=$(sed -n 's#.*(\(http://.*\)/).*#\1#p' ${statusfile})
-	atf_check test -n "${url}"
-}
-
-httpd_cleanup() {
-	pid=$(cat ${TMPDIR}/http.pid)
-	if [ -z "${pid}" ]; then
-	    return 0
-	fi
-	if kill -s 0 ${pid}; then
-	    kill -s INT ${pid}
-	    for i in 0 1 2 3 4 5 6 7 8 9; do
-		if ! kill -s 0 ${pid}; then
-		    break
-		fi
-	    done
-	fi
-}
-
 simple_repo_body()
 {
 	atf_require python3 "Requires python3 to run this test"
