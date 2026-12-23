@@ -676,7 +676,7 @@ _is_orphaned(struct pkg_jobs *j, const char *uid)
 	} else {
 		npkg = pkg_jobs_universe_get_local(j->universe, uid,
 		    PKG_LOAD_BASIC|PKG_LOAD_RDEPS|PKG_LOAD_ANNOTATIONS|
-		    PKG_LOAD_SHLIBS_REQUIRED|PKG_LOAD_REQUIRES);
+		    PKG_LOAD_SHLIBS_PROVIDED|PKG_LOAD_PROVIDES);
 		if (npkg == NULL)
 			return (false);
 		if (!npkg->automatic || pkg_is_vital(npkg)) {

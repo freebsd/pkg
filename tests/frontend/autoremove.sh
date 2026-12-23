@@ -8,7 +8,8 @@ tests_init \
 	autoremove_dryrun \
 	autoremove_quiet_dryrun \
 	autoremove_order \
-	autoremove_user_vital
+	autoremove_user_vital \
+	autoremove_shlib_of_dependency
 
 autoremove_prep() {
 	touch file1
@@ -222,4 +223,25 @@ autoremove_quiet_dryrun_body() {
 
 	# Package should still be installed
 	atf_check -s exit:0 pkg info -e test
+}
+
+# p is only required by mid, which is kept because app, explicitly
+# installed, requires a shared library it provides: neither p, nor mid, nor
+# app may be removed.
+autoremove_shlib_of_dependency_body() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg p p 1
+	atf_check -o ignore pkg register -t -A -M p.ucl
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg mid mid 1
+	cat << EOF >> mid.ucl
+deps: { p: { origin: p, version: "1" } }
+shlibs_provided [ "libz.so.1" ]
+EOF
+	atf_check -o ignore pkg register -t -A -M mid.ucl
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg app app 1
+	echo 'shlibs_required [ "libz.so.1" ]' >> app.ucl
+	atf_check -o ignore pkg register -t -M app.ucl
+
+	atf_check -o match:"Nothing to do" pkg autoremove -n
+	atf_check -o ignore pkg autoremove -y
+	atf_check -o inline:"app\nmid\np\n" pkg query %n
 }
