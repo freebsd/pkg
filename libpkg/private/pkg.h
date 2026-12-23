@@ -219,6 +219,7 @@ struct pkg_dir {
 	gid_t		 gid;
 	bool		 noattrs;	/* leave ownership, mode and flags alone */
 	bool		 extracted;	/* went through the archive extraction */
+	bool		 preexisting;	/* was there before the extraction */
 	struct timespec	 time[2];
 };
 

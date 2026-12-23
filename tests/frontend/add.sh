@@ -31,6 +31,7 @@ tests_init	\
 		add_shlib_stdin_skip \
 		add_shlib_dead_symlink \
 		add_dir_attrs_preexisting \
+		add_dir_attrs_nonempty \
 		add_rootdir_symlink_escape
 
 add_rootdir_symlink_escape_body() {
@@ -89,6 +90,27 @@ EOF
 	atf_check pkg -o REPOS_DIR=/dev/null -r ${TMPDIR}/target install -qfy ${TMPDIR}/test-1.pkg
 	atf_check -o match:"^drwxr-xr-x" ls -ld ${TMPDIR}/target/usr/local/etc
 	atf_check -o match:"^drwx------" ls -ld ${TMPDIR}/target/usr/local/etc/newdir
+}
+
+add_dir_attrs_nonempty_body() {
+	# A directory holding files is created when its first file gets
+	# extracted, before its own entry: it is still a new directory and
+	# must get its attributes.
+	mkdir -p ${TMPDIR}/target
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 /usr/local
+	mkdir -p usr/local/full/sub usr/local/empty
+	echo a > usr/local/full/file
+	cat << EOF > plist
+/usr/local/full/file
+@dir(,,0700) /usr/local/full
+@dir(,,0750) /usr/local/full/sub
+@dir(,,0700) /usr/local/empty
+EOF
+	atf_check pkg create -M test.ucl -p plist -r .
+	atf_check pkg -o REPOS_DIR=/dev/null -r ${TMPDIR}/target install -qy ${TMPDIR}/test-1.pkg
+	atf_check -o match:"^drwx------" ls -ld ${TMPDIR}/target/usr/local/full
+	atf_check -o match:"^drwxr-x---" ls -ld ${TMPDIR}/target/usr/local/full/sub
+	atf_check -o match:"^drwx------" ls -ld ${TMPDIR}/target/usr/local/empty
 }
 
 initialize_pkg() {

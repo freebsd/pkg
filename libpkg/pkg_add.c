@@ -473,9 +473,13 @@ create_dir(struct pkg_add_context *context, struct pkg_dir *d)
 		path = d->path + tmpdir->len;
 	}
 
-	/* remember whether the directory was there before we touched it */
-	existed = fstatat(fd, RELATIVE_PATH(path), &st, 0) == 0 &&
-	    S_ISDIR(st.st_mode);
+	/*
+	 * Whether the directory was there before the extraction started:
+	 * looking now would also find the directories created to hold the
+	 * files extracted earlier.  A directory under a temporary directory
+	 * is always a new one.
+	 */
+	existed = tmpdir == NULL && d->preexisting;
 
 	if (!mkdirat_p(fd, RELATIVE_PATH(path))) {
 		close_tempdir(tmpdir);
@@ -526,6 +530,23 @@ create_dir(struct pkg_add_context *context, struct pkg_dir *d)
 
 	close_tempdir(tmpdir);
 	return (EPKG_OK);
+}
+
+/*
+ * Remember which of the package directories exist before anything gets
+ * extracted, create_dir() must not take a directory created to hold a
+ * file, or a subdirectory, for a pre-existing one.
+ */
+static void
+mark_preexisting_dirs(struct pkg_add_context *context)
+{
+	struct pkg_dir *d = NULL;
+	struct stat st;
+
+	while (pkg_dirs(context->pkg, &d) == EPKG_OK)
+		d->preexisting = fstatat(context->rootfd,
+		    RELATIVE_PATH(d->path), &st, 0) == 0 &&
+		    S_ISDIR(st.st_mode);
 }
 
 /* In case of directories create the dir and extract the creds */
@@ -1151,6 +1172,7 @@ do_extract(struct archive *a, struct archive_entry *ae,
 		return (EPKG_OK);
 
 	log_dirs(context);
+	mark_preexisting_dirs(context);
 
 	pkg_emit_extract_begin(context->pkg);
 	pkg_emit_progress_start(NULL);
@@ -2271,6 +2293,7 @@ pkg_add_fromdir(struct pkg *pkg, const char *src, struct pkgdb *db __unused)
 	context.rootfd = pkg->rootfd;
 
 	log_dirs(&context);
+	mark_preexisting_dirs(&context);
 
 	while (pkg_dirs(pkg, &d) == EPKG_OK) {
 		if (fstatat(fromfd, RELATIVE_PATH(d->path), &st, 0) == -1) {
