@@ -356,7 +356,8 @@ pkg_audit_fetch(const char *src, const char *dest)
 		outfd = mkstemp(outtmp);
 	} else {
 		hidden_tempfile(outname, sizeof(outname), "vuln.xml");
-		outfd = openat(dfd, outname, O_CREAT|O_EXCL|O_RDWR, 0600);
+		outfd = openat(dfd, outname, O_CREAT|O_EXCL|O_RDWR|O_CLOEXEC,
+		    0600);
 	}
 	if (outfd == -1) {
 		pkg_emit_errno("pkg_audit_fetch", "create temporary audit database");
@@ -978,11 +979,11 @@ pkg_audit_load(struct pkg_audit *audit, const char *fname)
 	struct stat st;
 
 	if (fname != NULL) {
-		if ((fd = open(fname, O_RDONLY)) == -1)
+		if ((fd = open(fname, O_RDONLY | O_CLOEXEC)) == -1)
 			return (EPKG_FATAL);
 	} else {
 		dfd = pkg_get_dbdirfd();
-		if ((fd = openat(dfd, "vuln.xml", O_RDONLY)) == -1)
+		if ((fd = openat(dfd, "vuln.xml", O_RDONLY | O_CLOEXEC)) == -1)
 			return (EPKG_FATAL);
 	}
 

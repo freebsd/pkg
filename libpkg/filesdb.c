@@ -309,7 +309,7 @@ pkg_filesdb_pack(int list_fd, int out_fd)
 	size_t pkgtable_len;
 	int ret = EPKG_FATAL;
 
-	fp = fdopen(dup(list_fd), "r");
+	fp = fdopen(dup(list_fd), "re");
 	if (fp == NULL)
 		return (EPKG_FATAL);
 	rewind(fp);
@@ -505,7 +505,7 @@ fdb_read_header(int fd, struct pkg_filesdb *fdb)
 	ssize_t len;
 	bool ok = false;
 
-	fp = fdopen(dup(fd), "r");
+	fp = fdopen(dup(fd), "re");
 	if (fp == NULL)
 		return (false);
 	rewind(fp);

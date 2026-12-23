@@ -182,7 +182,7 @@ pkg_mkdirs(const char *_path)
 	char *p;
 	int dirfd;
 
-	dirfd = open(_path, O_RDONLY|O_DIRECTORY);
+	dirfd = open(_path, O_RDONLY|O_DIRECTORY|O_CLOEXEC);
 	if (dirfd >= 0) {
 		close(dirfd);
 		return EPKG_OK;
@@ -224,7 +224,7 @@ file_to_bufferat(int dfd, const char *path, char **buffer, off_t *sz)
 	assert(buffer != NULL);
 	assert(sz != NULL);
 
-	if ((fd = openat(dfd, path, O_RDONLY)) == -1) {
+	if ((fd = openat(dfd, path, O_RDONLY | O_CLOEXEC)) == -1) {
 		pkg_emit_errno("openat", path);
 		retcode = EPKG_FATAL;
 		goto cleanup;
@@ -607,8 +607,8 @@ process_spawn_pipe(FILE *inout[2], const char *command)
 	pid = fork();
 	if (pid > 0) {
 		/* Parent process */
-		inout[0] = fdopen(pipes[0], "r");
-		inout[1] = fdopen(pipes[3], "w");
+		inout[0] = fdopen(pipes[0], "re");
+		inout[1] = fdopen(pipes[3], "we");
 
 		close(pipes[1]);
 		close(pipes[2]);
@@ -1562,7 +1562,7 @@ lookup_id_in_rootdir(const char *name, const char *database, unsigned long *id)
 	if ((fd = openat(ctx.rootfd, RELATIVE_PATH(path),
 	    O_RDONLY | O_CLOEXEC)) == -1)
 		return (false);
-	if ((f = fdopen(fd, "r")) == NULL) {
+	if ((f = fdopen(fd, "re")) == NULL) {
 		close(fd);
 		return (false);
 	}

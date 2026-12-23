@@ -85,7 +85,7 @@ query_tty_yesno(bool r, const char *msg, ...)
 #ifdef O_TTY_INIT
 	tty_flags |= O_TTY_INIT;
 #endif
-	tty_fd = open(_PATH_TTY, tty_flags);
+	tty_fd = open(_PATH_TTY, tty_flags | O_CLOEXEC);
 	if (tty_fd == -1) {
 		/* No ctty -- return the default answer */
 		if (default_yes)
@@ -93,7 +93,7 @@ query_tty_yesno(bool r, const char *msg, ...)
 		return (r);
 	}
 
-	tty = fdopen(tty_fd, "r+");
+	tty = fdopen(tty_fd, "r+e");
 
 	strlcpy(yesnomsg, msg, sizeof(yesnomsg));
 	append_yesno(default_yes || r, yesnomsg, sizeof yesnomsg);
@@ -1096,7 +1096,7 @@ audit_check_summary(pkg_solved_display_t *disp)
 	switch (cld) {
 	case 0:
 		close(pfd[0]);
-		FILE *out = fdopen(pfd[1], "w");
+		FILE *out = fdopen(pfd[1], "we");
 		if (out == NULL)
 			_exit(EXIT_FAILURE);
 
@@ -1152,7 +1152,7 @@ audit_check_summary(pkg_solved_display_t *disp)
 	default:
 		/* Parent */
 		close(pfd[1]);
-		in = fdopen(pfd[0], "r");
+		in = fdopen(pfd[0], "re");
 		if (in == NULL) {
 			close(pfd[0]);
 			waitpid(cld, NULL, 0);

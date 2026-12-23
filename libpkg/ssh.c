@@ -173,7 +173,7 @@ pkg_sshserve(int fd)
 			continue;
 		}
 
-		if ((ffd = openat(fd, file, O_RDONLY)) == -1) {
+		if ((ffd = openat(fd, file, O_RDONLY | O_CLOEXEC)) == -1) {
 			printf("ko: file not found\n");
 			continue;
 		}

@@ -171,7 +171,7 @@ pkg_fetch_file(struct pkg_repo *repo, const char *url, const char *dest,
 	struct stat st;
 	int64_t attempts, attempt;
 
-	fd = open(dest, O_CREAT|O_APPEND|O_WRONLY, 00644);
+	fd = open(dest, O_CREAT|O_APPEND|O_WRONLY|O_CLOEXEC, 00644);
 	if (fd == -1) {
 		pkg_emit_errno("open", dest);
 		return(EPKG_FATAL);

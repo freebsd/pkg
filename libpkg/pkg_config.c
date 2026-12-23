@@ -550,7 +550,7 @@ connect_evpipe(const char *evpipe) {
 
 	if (S_ISFIFO(st.st_mode)) {
 		flag |= O_NONBLOCK;
-		if ((ctx.eventpipe = open(evpipe, flag)) == -1)
+		if ((ctx.eventpipe = open(evpipe, flag | O_CLOEXEC)) == -1)
 			pkg_emit_errno("Open event pipe", evpipe);
 		return;
 	}
@@ -914,7 +914,7 @@ load_repo_file(int dfd, const char *repodir, const char *repofile,
 	obj = NULL;
 
 	dbg(1, "loading %s/%s", repodir, repofile);
-	fd = openat(dfd, repofile, O_RDONLY);
+	fd = openat(dfd, repofile, O_RDONLY | O_CLOEXEC);
 	if (fd == -1) {
 		pkg_errno("Unable to open '%s/%s'", repodir, repofile);
 		goto out_parser_vars;
@@ -1310,7 +1310,7 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	}
 	obj = ucl_object_fromstring_common(path, 0, UCL_STRING_TRIM);
 	ucl_object_insert_key(config, obj, c[0].key, 0, false);
-	conffd = open(path, O_RDONLY);
+	conffd = open(path, O_RDONLY | O_CLOEXEC);
 	if (conffd == -1 && errno != ENOENT)
 		pkg_errno("Cannot open %s", path);
 	path = NULL;
@@ -2036,7 +2036,7 @@ int
 pkg_open_devnull(void) {
 	pkg_close_devnull();
 
-	if ((ctx.devnullfd = open("/dev/null", O_RDWR)) < 0) {
+	if ((ctx.devnullfd = open("/dev/null", O_RDWR | O_CLOEXEC)) < 0) {
 		pkg_emit_error("Cannot open /dev/null");
 		return (EPKG_FATAL);
 	}

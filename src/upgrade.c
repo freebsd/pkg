@@ -78,7 +78,7 @@ check_vulnerable(struct pkg_audit *audit, struct pkgdb *db, int sock)
 	const char		*uid;
 	FILE			*out;
 
-	out = fdopen(sock, "w");
+	out = fdopen(sock, "we");
 	if (out == NULL) {
 		warn("unable to open stream");
 		return;
@@ -186,7 +186,7 @@ add_vulnerable_upgrades(struct pkg_jobs	*jobs, struct pkgdb *db)
 		/* Parent code */
 		close(sp[0]);
 		pkg_audit_free(audit);
-		in = fdopen(sp[1], "r");
+		in = fdopen(sp[1], "re");
 
 		if (in == NULL) {
 			warnx("Cannot create stream");

@@ -109,7 +109,7 @@ key_sign_data(struct pkg_key *key, const char *name)
 		datafile = stdin;	/* XXX Make it configurable? */
 		name = "stdin";
 	} else {
-		datafile = fopen(name, "rb");
+		datafile = fopen(name, "rbe");
 		if (datafile == NULL)
 			err(EXIT_FAILURE, "fopen");
 	}

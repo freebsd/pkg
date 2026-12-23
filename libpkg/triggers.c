@@ -161,7 +161,7 @@ trigger_load(int dfd, const char *name, bool cleanup_only, ucl_object_t *schema)
 	struct ucl_schema_error err;
 	struct trigger *t;
 
-	fd = openat(dfd, name, O_RDONLY);
+	fd = openat(dfd, name, O_RDONLY | O_CLOEXEC);
 	if (fd == -1) {
 		pkg_emit_error("Unable to open the trigger: %s", name);
 		return (NULL);
@@ -285,7 +285,7 @@ triggers_load_from(trigger_t *triggers, bool cleanup_only, const char *dir)
 	ucl_object_t *schema;
 	struct stat st;
 
-	dfd = openat(ctx.rootfd, dir, O_DIRECTORY);
+	dfd = openat(ctx.rootfd, dir, O_DIRECTORY | O_CLOEXEC);
 	if (dfd == -1) {
 		if (errno != ENOENT)
 			pkg_emit_error("Unable to open the trigger directory %s: %s",
@@ -433,7 +433,7 @@ save_trigger(const char *script, bool sandbox, hash_t *args,
 		return;
 	}
 	close(trigfd);
-	FILE *f = fdopen(fd, "w");
+	FILE *f = fdopen(fd, "we");
 	if (f == NULL) {
 		close(fd);
 		pkg_errno("Can't open deferred trigger for %s", "writing");
@@ -808,12 +808,12 @@ exec_deferred(int dfd, const char *name)
 	sb_t script = sb_init();
 	sb_t *tgt = NULL;
 
-	int fd = openat(dfd, name, O_RDONLY);
+	int fd = openat(dfd, name, O_RDONLY | O_CLOEXEC);
 	if (fd == -1) {
 		pkg_errno("Unable to open the trigger '%s'", name);
 		return;
 	}
-	FILE *f = fdopen(fd, "r");
+	FILE *f = fdopen(fd, "re");
 	if (f == NULL) {
 		close(fd);
 		pkg_errno("Unable to open the trigger '%s'", name);

@@ -530,7 +530,7 @@ ossl_generate(struct pkgsign_ctx *sctx, const struct iovec *iov __unused,
 	if (niov != 0)
 		return (EPKG_FATAL);
 
-	fp = fopen(path, "w");
+	fp = fopen(path, "we");
 	if (fp == NULL) {
 		pkg_emit_errno("fopen write", path);
 		return (EPKG_FATAL);

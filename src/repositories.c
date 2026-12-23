@@ -93,7 +93,8 @@ repo_set_state(const char *reponame, const char *action)
 		fd = repos_state_subdir("enable");
 		if (fd == -1)
 			return (EXIT_FAILURE);
-		int f = openat(fd, reponame, O_WRONLY | O_CREAT | O_TRUNC,
+		int f = openat(fd, reponame,
+		    O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
 		    0644);
 		close(fd);
 		if (f == -1) {
@@ -114,7 +115,8 @@ repo_set_state(const char *reponame, const char *action)
 		fd = repos_state_subdir("disable");
 		if (fd == -1)
 			return (EXIT_FAILURE);
-		int f = openat(fd, reponame, O_WRONLY | O_CREAT | O_TRUNC,
+		int f = openat(fd, reponame,
+		    O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
 		    0644);
 		close(fd);
 		if (f == -1) {

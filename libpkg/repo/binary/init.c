@@ -155,7 +155,7 @@ pkg_repo_binary_open(struct pkg_repo *repo, unsigned mode)
 	}
 
 	/* Open metafile */
-	if ((fd = openat(thisrepofd, "meta", O_RDONLY)) != -1) {
+	if ((fd = openat(thisrepofd, "meta", O_RDONLY | O_CLOEXEC)) != -1) {
 		struct pkg_repo_meta *nmeta = NULL;
 		if (pkg_repo_meta_load(fd, &nmeta) != EPKG_OK) {
 			pkg_emit_error("Repository %s load error: "

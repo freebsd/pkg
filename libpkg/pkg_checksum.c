@@ -893,7 +893,7 @@ pkg_checksum_fileat(int rootfd, const char *path, pkg_checksum_type_t type)
 	int fd, e;
 	unsigned char *ret;
 
-	if ((fd = openat(rootfd, path, O_RDONLY)) == -1) {
+	if ((fd = openat(rootfd, path, O_RDONLY | O_CLOEXEC)) == -1) {
 		pkg_emit_error("Unable to open %s: %s", path,
 		    strerror(errno));
 		return (NULL);

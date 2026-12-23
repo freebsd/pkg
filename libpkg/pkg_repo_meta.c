@@ -415,7 +415,7 @@ pkg_repo_meta_dump_fd(struct pkg_repo_meta *meta, const int fd)
 	FILE *f;
 	bool ok;
 
-	f = fdopen(dup(fd), "w+");
+	f = fdopen(dup(fd), "w+e");
 	if (f == NULL) {
 		pkg_emit_error("Cannot dump file");
 		return (EPKG_FATAL);

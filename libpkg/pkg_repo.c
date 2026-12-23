@@ -1112,7 +1112,8 @@ pkg_repo_save_filelist(struct pkg_repo *repo, time_t orig_mtime)
 	if (rc != EPKG_OK)
 		return (rc);
 
-	outfd = openat(repo->dfd, "files.db", O_CREAT|O_TRUNC|O_WRONLY, 0644);
+	outfd = openat(repo->dfd, "files.db",
+	    O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC, 0644);
 	if (outfd == -1) {
 		rc = EPKG_FATAL;
 		goto cleanup;
@@ -1267,7 +1268,8 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 			keep_local = pkg_repo_meta_local_valid(repo);
 			goto cleanup;
 		}
-		localfd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
+		localfd = openat(repo->dfd, "meta",
+		    O_RDWR|O_CREAT|O_TRUNC|O_CLOEXEC, 0644);
 		if (localfd == -1) {
 			pkg_emit_errno("openat", "meta");
 			pkg_repo_meta_free(nmeta);
@@ -1289,7 +1291,8 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	if (remotefd == -1)
 		return (rc);
 
-	localfd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC, 0644);
+	localfd = openat(repo->dfd, "meta", O_RDWR|O_CREAT|O_TRUNC|O_CLOEXEC,
+	    0644);
 	if (localfd == -1) {
 		pkg_emit_errno("openat", "meta");
 		rc = EPKG_FATAL;
@@ -1323,7 +1326,7 @@ pkg_repo_fetch_meta(struct pkg_repo *repo, time_t *t)
 	}
 
 	/* Map meta file for extracting pubkeys from it */
-	if ((localfd = openat(repo->dfd, "meta", O_RDONLY)) == -1) {
+	if ((localfd = openat(repo->dfd, "meta", O_RDONLY | O_CLOEXEC)) == -1) {
 		pkg_emit_errno("pkg_repo_fetch_meta", "cannot open meta fetched");
 		rc = EPKG_FATAL;
 		goto cleanup;
@@ -1489,7 +1492,7 @@ pkg_repo_load_fingerprint(const char *dir, const char *filename)
 	int fd;
 
 	snprintf(path, sizeof(path), "%s/%s", dir, filename);
-	fd = openat(ctx.rootfd, RELATIVE_PATH(path), O_RDONLY);
+	fd = openat(ctx.rootfd, RELATIVE_PATH(path), O_RDONLY | O_CLOEXEC);
 	if (fd == -1 && ctx.pkg_rootdir != NULL) {
 		/* Fallback: try the path on the host when using -r */
 		fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -1535,7 +1538,7 @@ pkg_repo_load_fingerprints_from_path(const char *path, hash_t **f)
 
 	*f = NULL;
 
-	fd = openat(ctx.rootfd, RELATIVE_PATH(path), O_DIRECTORY);
+	fd = openat(ctx.rootfd, RELATIVE_PATH(path), O_DIRECTORY | O_CLOEXEC);
 	if (fd == -1 && ctx.pkg_rootdir != NULL) {
 		/* Fallback: try the path on the host when using -r */
 		fd = open(path, O_DIRECTORY | O_CLOEXEC);

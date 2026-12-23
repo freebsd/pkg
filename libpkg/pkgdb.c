@@ -959,7 +959,7 @@ _dbdir_open(const char *path, int flags, int mode)
 {
 	int dfd = pkg_get_dbdirfd();
 
-	return (openat(dfd, _dbdir_trim_path(path), flags, mode));
+	return (openat(dfd, _dbdir_trim_path(path), flags | O_CLOEXEC, mode));
 }
 
 static int

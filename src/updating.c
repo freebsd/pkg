@@ -227,7 +227,7 @@ exec_updating(int argc, char **argv)
 		xasprintf(&updatingfile, "%s/UPDATING", portsdir);
 	}
 
-	fd = fopen(updatingfile, "r");
+	fd = fopen(updatingfile, "re");
 	if (fd == NULL) {
 		warnx("Unable to open: %s", updatingfile);
 		goto cleanup;

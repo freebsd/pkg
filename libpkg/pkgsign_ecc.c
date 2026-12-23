@@ -841,7 +841,7 @@ _load_private_key(struct ecc_sign_ctx *keyinfo)
 	rc = EPKG_FATAL;
 
 	keyinfo->loaded = false;
-	if ((fd = open(keyinfo->sctx.path, O_RDONLY)) == -1)
+	if ((fd = open(keyinfo->sctx.path, O_RDONLY | O_CLOEXEC)) == -1)
 		return (EPKG_FATAL);
 
 	if (fstat(fd, &st) == -1)
@@ -1164,7 +1164,7 @@ ecc_generate(struct pkgsign_ctx *sctx, const struct iovec *iov __unused,
 		return (EPKG_FATAL);
 	}
 
-	fp = fopen(path, "wb");
+	fp = fopen(path, "wbe");
 	if (fp == NULL) {
 		pkg_emit_errno("fopen write", path);
 		free(outbuf);

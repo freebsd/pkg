@@ -841,7 +841,8 @@ open_tempfile(int rootfd, const char *path, int perm)
 	bool tried_mkdir = false;
 
 retry:
-	fd = openat(rootfd, RELATIVE_PATH(path), O_CREAT|O_WRONLY|O_EXCL, perm);
+	fd = openat(rootfd, RELATIVE_PATH(path),
+	    O_CREAT|O_WRONLY|O_EXCL|O_CLOEXEC, perm);
 	if (fd == -1) {
 		if (!tried_mkdir) {
 			if (!try_mkdir(rootfd, path))
@@ -2244,7 +2245,7 @@ pkg_add_group(struct pkg *pkg)
 	mkdirat(dfd, "groups", 0755);
 	int gfd = openat(dfd, "groups", O_DIRECTORY|O_CLOEXEC);
 	hidden_tempfile(temp, MAXPATHLEN, pkg->name);
-	int fd = openat(gfd, temp, O_CREAT|O_EXCL|O_WRONLY, 0644);
+	int fd = openat(gfd, temp, O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC, 0644);
 	if (fd == -1) {
 		pkg_emit_errno("Unable to create group file %s", pkg->name);
 		return (EPKG_FATAL);
@@ -2282,7 +2283,7 @@ pkg_add_fromdir(struct pkg *pkg, const char *src, struct pkgdb *db __unused)
 	install_as_user = (getenv("INSTALL_AS_USER") != NULL);
 	context.install_as_user = install_as_user;
 
-	fromfd = open(src, O_DIRECTORY);
+	fromfd = open(src, O_DIRECTORY | O_CLOEXEC);
 	if (fromfd == -1) {
 		pkg_fatal_errno("Unable to open source directory '%s'", src);
 	}
@@ -2433,7 +2434,7 @@ pkg_add_fromdir(struct pkg *pkg, const char *src, struct pkgdb *db __unused)
 			}
 		} else if (S_ISREG(st.st_mode)) {
 			if ((fd = openat(fromfd, RELATIVE_PATH(f->path),
-			    O_RDONLY)) == -1) {
+			    O_RDONLY | O_CLOEXEC)) == -1) {
 				vec_free_and_free(&hardlinks, free);
 				close(fromfd);
 				pkg_fatal_errno("Unable to open source file"

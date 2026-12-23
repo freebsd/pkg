@@ -284,7 +284,7 @@ packing_append_file_attr(struct packing *pack, const char *filepath,
 	if (archive_entry_size(entry) <= 0)
 		goto cleanup;
 
-	if ((fd = open(filepath, O_RDONLY)) < 0) {
+	if ((fd = open(filepath, O_RDONLY | O_CLOEXEC)) < 0) {
 		pkg_emit_errno("open", filepath);
 		retcode = EPKG_FATAL;
 		goto cleanup;

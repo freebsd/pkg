@@ -188,11 +188,11 @@ copy_file(const char *src, const char *dst)
 	ssize_t n;
 	struct stat sb;
 
-	sfd = open(src, O_RDONLY);
+	sfd = open(src, O_RDONLY | O_CLOEXEC);
 	if (sfd == -1)
 		return (-1);
 
-	dfd = open(dst, O_WRONLY | O_CREAT | O_TRUNC, 0700);
+	dfd = open(dst, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0700);
 	if (dfd == -1) {
 		close(sfd);
 		return (-1);

@@ -674,12 +674,13 @@ dump_json(struct pkg_repo *repo, const char *val, size_t len,
 		return;
 	if (repo->dfd == -1 && pkg_repo_open(repo) == EPKG_FATAL)
 		return;
-	fd = openat(repo->dfd, dst_name, O_CREAT|O_TRUNC|O_RDWR, 0644);
+	fd = openat(repo->dfd, dst_name, O_CREAT|O_TRUNC|O_RDWR|O_CLOEXEC,
+	    0644);
 	if (fd == -1) {
 		pkg_emit_errno("openat", dst_name);
 		return;
 	}
-	f = fdopen(fd, "w");
+	f = fdopen(fd, "we");
 	fprintf(f, "%.*s", (int)len, val);
 	fclose(f);
 }
@@ -826,7 +827,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	}
 
 	if (rc == EPKG_OK) {
-		f = fdopen(prc.data_fd, "r");
+		f = fdopen(prc.data_fd, "re");
 		rewind(f);
 		if ((linelen = getline(&line, &linecap, f)) <0) {
 			pkg_emit_errno("Error parsing data", "getline");
@@ -839,7 +840,7 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 		rc = pkg_repo_fetch_remote_extract_fd(repo, &prc);
 		if (rc != EPKG_OK)
 			goto cleanup;
-		f = fdopen(prc.manifest_fd, "r");
+		f = fdopen(prc.manifest_fd, "re");
 		rewind(f);
 	}
 
@@ -991,7 +992,8 @@ pkg_repo_binary_update(struct pkg_repo *repo, bool force)
 		}
 	}
 
-	ld = openat(repo->dfd, "lock", O_CREAT|O_TRUNC|O_WRONLY, 00644);
+	ld = openat(repo->dfd, "lock", O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC,
+	    00644);
 	if (ld == -1) {
 		pkg_emit_errno("openat", "lock");
 	}

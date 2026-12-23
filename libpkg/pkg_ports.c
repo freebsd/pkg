@@ -820,7 +820,7 @@ external_keyword(struct plist *plist, char *keyword, char *line, struct file_att
 		return (EPKG_FATAL);
 	}
 
-	fd = open(keyfile_path, O_RDONLY);
+	fd = open(keyfile_path, O_RDONLY | O_CLOEXEC);
 	if (fd == -1) {
 		pkg_emit_error("cannot load keyword from %s: %s",
 				keyfile_path, strerror(errno));
@@ -1226,12 +1226,12 @@ open_directory_of(const char *file)
 			pkg_emit_error("Unable to determine current location");
 			return (-1);
 		}
-		return (open(path, O_DIRECTORY));
+		return (open(path, O_DIRECTORY | O_CLOEXEC));
 	}
 	strlcpy(path, file, sizeof(path));
 	walk = strrchr(path, '/');
 	*walk = '\0';
-	return (open(path, O_DIRECTORY));
+	return (open(path, O_DIRECTORY | O_CLOEXEC));
 }
 
 /*
@@ -1495,7 +1495,7 @@ include_plist(struct plist *p, char *name, struct file_attr *a __unused)
 #ifdef O_RESOLVE_BENEATH
 	flags |= O_RESOLVE_BENEATH;
 #endif
-	fd = openat(p->plistdirfd, name, flags);
+	fd = openat(p->plistdirfd, name, flags | O_CLOEXEC);
 	if (fd == -1) {
 #ifdef O_RESOLVE_BENEATH
 		if (errno == EXDEV || errno == ENOTCAPABLE) {
@@ -1506,7 +1506,7 @@ include_plist(struct plist *p, char *name, struct file_attr *a __unused)
 		pkg_emit_errno("Unable to include", name);
 		goto out;
 	}
-	f = fdopen(fd, "r");
+	f = fdopen(fd, "re");
 	if (f == NULL) {
 		pkg_emit_errno("Unable to include", name);
 		close(fd);

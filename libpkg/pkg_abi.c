@@ -346,13 +346,14 @@ pkg_abi_from_file(struct pkg_abi *abi)
 		if (i > 0 && checkroot &&
 		    snprintf(rooted_abi_file, PATH_MAX, "%s/%s",
 			ctx.pkg_rootdir, work_abi_file) < PATH_MAX) {
-			if ((fd = open(rooted_abi_file, O_RDONLY)) >= 0) {
+			if ((fd = open(rooted_abi_file,
+			    O_RDONLY | O_CLOEXEC)) >= 0) {
 				strlcpy(work_abi_file, rooted_abi_file,
 				    sizeof(work_abi_file));
 				break;
 			}
 		}
-		if ((fd = open(work_abi_file, O_RDONLY)) >= 0) {
+		if ((fd = open(work_abi_file, O_RDONLY | O_CLOEXEC)) >= 0) {
 			break;
 		}
 		/* if the ABI_FILE was provided we only care about it */

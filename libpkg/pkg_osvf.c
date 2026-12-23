@@ -591,7 +591,7 @@ pkg_osvf_open(const char *location)
 	ucl_object_t *schema = NULL;
 	struct ucl_schema_error err;
 
-	fd = open(location, O_RDONLY);
+	fd = open(location, O_RDONLY | O_CLOEXEC);
 	if (fd == -1)
 	{
 		pkg_emit_error("Unable to open OSVF file: %s", location);

@@ -300,7 +300,7 @@ exec_info(int argc, char **argv)
 	}
 
 	if (file != NULL) {
-		if ((fd = open(file, O_RDONLY)) == -1) {
+		if ((fd = open(file, O_RDONLY | O_CLOEXEC)) == -1) {
 			warn("Unable to open %s", file);
 			return (EXIT_FAILURE);
 		}

@@ -313,13 +313,15 @@ lua_pkg_copy(lua_State *L)
 		lua_pushinteger(L, 2);
 		return (1);
 	}
-	fd1 = openat(rootfd, RELATIVE_PATH(src), O_RDONLY, DEFFILEMODE);
+	fd1 = openat(rootfd, RELATIVE_PATH(src), O_RDONLY | O_CLOEXEC,
+	    DEFFILEMODE);
 	if (fd1 == -1) {
 		lua_pushinteger(L, 2);
 		return (1);
 	}
 
-	fd2 = openat(rootfd, RELATIVE_PATH(dst), O_RDWR | O_CREAT | O_TRUNC | O_EXCL, s1.st_mode);
+	fd2 = openat(rootfd, RELATIVE_PATH(dst),
+	    O_RDWR | O_CREAT | O_TRUNC | O_EXCL | O_CLOEXEC, s1.st_mode);
 	if (fd2 == -1) {
 		lua_pushinteger(L, 2);
 		return (1);
@@ -388,7 +390,8 @@ lua_pkg_filecmp(lua_State *L)
 		lua_pushinteger(L, 1);
 		return (1);
 	}
-	fd1 = openat(rootfd, RELATIVE_PATH(file1), O_RDONLY, DEFFILEMODE);
+	fd1 = openat(rootfd, RELATIVE_PATH(file1), O_RDONLY | O_CLOEXEC,
+	    DEFFILEMODE);
 	if (fd1 == -1) {
 		lua_pushinteger(L, 2);
 		return (1);
@@ -399,7 +402,8 @@ lua_pkg_filecmp(lua_State *L)
 		lua_pushinteger(L, -1);
 		return (1);
 	}
-	fd2 = openat(rootfd, RELATIVE_PATH(file2), O_RDONLY, DEFFILEMODE);
+	fd2 = openat(rootfd, RELATIVE_PATH(file2), O_RDONLY | O_CLOEXEC,
+	    DEFFILEMODE);
 	if (fd2 == -1) {
 		lua_pushinteger(L, 2);
 		return (1);
@@ -751,7 +755,8 @@ lua_io_open(lua_State *L)
 	luaL_Stream *p = newfile(L);
 	const char *md = mode;
 	luaL_argcheck(L, checkflags(md, &oflags), 2, "invalid mode");
-	int fd = openat(rootfd, RELATIVE_PATH(filename), oflags, DEFFILEMODE);
+	int fd = openat(rootfd, RELATIVE_PATH(filename), oflags | O_CLOEXEC,
+	    DEFFILEMODE);
 	if (fd == -1)
 		return (luaL_fileresult(L, 0, filename));
 	p->f = fdopen(fd, mode);
@@ -830,12 +835,12 @@ lua_readdir(lua_State *L)
 		lua_getglobal(L, "rootfd");
 		int rootfd = lua_tointeger(L, -1);
 		if (strlen(path) > 1) {
-			fd = openat(rootfd, path +1, O_DIRECTORY);
+			fd = openat(rootfd, path +1, O_DIRECTORY | O_CLOEXEC);
 		} else {
 			fd = dup(rootfd);
 		}
 	} else {
-		fd = open(path, O_DIRECTORY);
+		fd = open(path, O_DIRECTORY | O_CLOEXEC);
 	}
 	if (fd == -1)
 		return (luaL_fileresult(L, 0, path));

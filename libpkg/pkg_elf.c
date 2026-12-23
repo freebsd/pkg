@@ -76,7 +76,7 @@ analyse_elf(struct pkg *pkg, const char *fpath, char **provided,
 	if (sb.st_size == 0)
 		return (EPKG_END); /* Empty file or sym-link: no results */
 
-	int fd = open(fpath, O_RDONLY, 0);
+	int fd = open(fpath, O_RDONLY | O_CLOEXEC, 0);
 	if (fd < 0) {
 		return (EPKG_FATAL);
 	}

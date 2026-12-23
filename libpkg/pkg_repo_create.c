@@ -477,7 +477,7 @@ ucl_load(int dfd, const char *name, ucl_object_t *schema)
 	int fd;
 	struct ucl_schema_error err;
 
-	fd = openat(dfd, name, O_RDONLY);
+	fd = openat(dfd, name, O_RDONLY | O_CLOEXEC);
 	if (fd == -1) {
 		pkg_emit_error("Unable to open UCL file: %s", name);
 		return (NULL);
@@ -536,7 +536,7 @@ open_schema(const char* schema_str, size_t schema_str_len)
 static void
 read_ucl_dir(struct pkg_repo_create *prc, const char *path, ucl_object_t *schema, void (*callback)(struct pkg_repo_create *prc, ucl_object_t* parsed_obj))
 {
-	int dfd = open(path, O_DIRECTORY);
+	int dfd = open(path, O_DIRECTORY | O_CLOEXEC);
 	DIR *d;
 	struct dirent *e;
 	struct stat st;
@@ -747,10 +747,10 @@ pkg_repo_pack_filelist(struct pkg_repo_create *prc, struct pkgsign_ctx *sctx)
 	 * Ship the listing packed and indexed: the clients look a path up
 	 * without having to unpack the whole listing.
 	 */
-	ffd = open(list, O_RDONLY);
+	ffd = open(list, O_RDONLY | O_CLOEXEC);
 	if (ffd == -1)
 		return (EPKG_FATAL);
-	dfd = open(db, O_CREAT|O_TRUNC|O_WRONLY, 0644);
+	dfd = open(db, O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC, 0644);
 	if (dfd == -1) {
 		close(ffd);
 		return (EPKG_FATAL);
@@ -930,13 +930,13 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 			return (EPKG_FATAL);
 		}
 	}
-	if ((prc->ofd = open(prc->outdir, O_DIRECTORY)) == -1) {
+	if ((prc->ofd = open(prc->outdir, O_DIRECTORY | O_CLOEXEC)) == -1) {
 		pkg_emit_error("Cannot open %s", prc->outdir);
 		return (EPKG_FATAL);
 	}
 
 	if (prc->metafile != NULL) {
-		fd = open(prc->metafile, O_RDONLY);
+		fd = open(prc->metafile, O_RDONLY | O_CLOEXEC);
 		if (fd == -1) {
 			pkg_emit_error("meta loading error while trying %s", prc->metafile);
 			return (EPKG_FATAL);
@@ -978,18 +978,18 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	}
 
 	if ((mfd = openat(prc->ofd, prc->meta->manifests,
-	     O_CREAT|O_TRUNC|O_WRONLY, 00644)) == -1) {
+	     O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC, 00644)) == -1) {
 		goto cleanup;
 	}
-	if ((te.mfile = fdopen(mfd,"w")) == NULL) {
+	if ((te.mfile = fdopen(mfd,"we")) == NULL) {
 		goto cleanup;
 	}
 
 	if ((dfd = openat(prc->ofd, prc->meta->data,
-	    O_CREAT|O_TRUNC|O_WRONLY, 00644)) == -1) {
+	    O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC, 00644)) == -1) {
 		goto cleanup;
 	}
-	if ((te.dfile = fdopen(dfd,"w")) == NULL) {
+	if ((te.dfile = fdopen(dfd,"we")) == NULL) {
 		goto cleanup;
 	}
 
@@ -1079,8 +1079,8 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 		ssize_t linelen;
 
 		ffd = openat(prc->ofd, prc->meta->filesite,
-		    O_CREAT|O_TRUNC|O_WRONLY, 00644);
-		if (ffd != -1 && (final = fdopen(ffd, "w")) != NULL) {
+		    O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC, 00644);
+		if (ffd != -1 && (final = fdopen(ffd, "we")) != NULL) {
 			/*
 			 * Sort directories and write a front-compressed
 			 * dictionary.  Each line is "N suffix" where N
