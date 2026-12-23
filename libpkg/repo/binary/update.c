@@ -26,6 +26,7 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/param.h>
 #include <sys/file.h>
@@ -783,6 +784,9 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	char *line = NULL;
 	size_t linecap = 0;
 	ssize_t linelen, totallen = 0;
+	char *data = MAP_FAILED;
+	size_t datalen = 0;
+	struct stat st;
 	struct pkg_repo_content prc;
 
 	pkg_debug(1, "Pkgrepo, begin update of '%s'", name);
@@ -827,15 +831,21 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 	}
 
 	if (rc == EPKG_OK) {
-		f = fdopen(prc.data_fd, "re");
-		rewind(f);
-		if ((linelen = getline(&line, &linecap, f)) <0) {
-			pkg_emit_errno("Error parsing data", "getline");
+		/*
+		 * Map the catalogue rather than reading it: it is a single
+		 * line of tens of MB, the pages of the file can be dropped
+		 * under memory pressure while a buffer cannot.
+		 */
+		if (fstat(prc.data_fd, &st) == -1 || st.st_size == 0 ||
+		    (data = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE,
+		    prc.data_fd, 0)) == MAP_FAILED) {
+			pkg_emit_errno("Error parsing data", "mmap");
+			close(prc.data_fd);
 			rc = EPKG_FATAL;
 			goto cleanup;
 		}
-		fclose(f);
-		f = NULL;
+		datalen = st.st_size;
+		close(prc.data_fd);
 	} else {
 		rc = pkg_repo_fetch_remote_extract_fd(repo, &prc);
 		if (rc != EPKG_OK)
@@ -879,8 +889,8 @@ pkg_repo_binary_update_proceed(const char *name, struct pkg_repo *repo,
 		goto cleanup;
 
 	in_trans = true;
-	if (line != NULL) {
-		rc = pkg_repo_binary_add_from_data(sqlite, repo, line, linelen,
+	if (data != MAP_FAILED) {
+		rc = pkg_repo_binary_add_from_data(sqlite, repo, data, datalen,
 		    &cnt);
 		if (rc != EPKG_OK)
 			goto cleanup;
@@ -938,6 +948,8 @@ cleanup:
 	if (f != NULL)
 		fclose(f);
 	free(line);
+	if (data != MAP_FAILED)
+		munmap(data, datalen);
 
 	return (rc);
 }
