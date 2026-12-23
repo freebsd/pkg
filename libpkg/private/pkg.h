@@ -149,7 +149,6 @@ struct pkg_ctx {
 	 * from another one: path -> pristine content of the previous owner.
 	 */
 	hash_t *moved_config_files;
-	ip_version_t ip;
 	struct pkg_abi abi;
 	bool ischrooted;
 	bool no_version_for_deps;

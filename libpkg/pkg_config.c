@@ -1336,10 +1336,6 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 		pkg_emit_error("Invalid flags for pkg_init()");
 		return (EPKG_FATAL);
 	}
-	if ((flags & PKG_INIT_FLAG_USE_IPV4) == PKG_INIT_FLAG_USE_IPV4)
-		ctx.ip = IPV4;
-	if ((flags & PKG_INIT_FLAG_USE_IPV4) == PKG_INIT_FLAG_USE_IPV4)
-		ctx.ip = IPV6;
 
 	/*
 	 * Loop over configuration variables and store their default
