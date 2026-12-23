@@ -5,6 +5,33 @@ Changes from 2.9.99.3 to 2.9.99.4
 - repo: an invalid signature is reported as a verification failure with
   OpenSSL 4, which cannot verify the signatures of the oldest releases
 - update sqlite to 3.55.0
+- config: a configuration file moving to another package on upgrade, as
+  /etc/pam.d/sshd to FreeBSD-pam in 15.1, keeps its local modifications,
+  merged into the version of its new package, instead of being replaced by
+  the default one
+- autoremove: never removes a package required through a shared library or
+  a provide of one of its reverse dependencies, which could cascade down to
+  packages installed explicitly
+- upgrade: the conflicts of a candidate picked once another one is held back
+  are detected instead of making the upgrade fail at extraction
+- upgrade: upgrading a package which is not installed fails instead of
+  reporting that the packages are up to date
+- upgrade: a locked package is only reported when it holds back a newer
+  version, instead of on every upgrade
+- add: the owner, group and mode of a directory holding files are applied
+  again, not only those of the empty directories
+- pkgdb: once a database made read-only by its owner is writable again, the
+  next write no longer fails as if the database were locked
+- repo: the catalogues are compressed with COMPRESSION_THREADS threads
+  instead of one per CPU, which ran out of memory on 32-bit systems with
+  many CPUs
+- update: about 80 MB less memory is used to load the FreeBSD catalogue
+- all the commands taking -r accept a comma-separated list of repositories
+- install: a dry run or a fetch only no longer changes the automatic flag of
+  the packages
+- fetch: an interrupted transfer is resumed over file://, ssh://, tcp:// and
+  http instead of being downloaded again, and the packages already in the
+  cache are verified even when nothing has to be downloaded
 
 Changes from 2.9.99.2 to 2.9.99.3
 - upgrade: a package which is held back to solve the problem tells which
