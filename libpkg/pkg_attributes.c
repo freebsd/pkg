@@ -73,8 +73,6 @@ void
 pkg_file_free_content(struct pkg_file *file)
 {
 	free(file->path);
-	free(file->uname);
-	free(file->gname);
 	free(file->symlink_target);
 	free(file->sum);
 	free(file->temppath);

@@ -1169,7 +1169,7 @@ format_file_mtime(sb_t *buf, const void *data, struct percent_esc *p)
 {
 	const struct pkg_file *file = data;
 
-	return (format_time_t(buf, file->time[1].tv_sec, p));
+	return (format_time_t(buf, file->mtime.tv_sec, p));
 }
 
 /*

@@ -143,13 +143,10 @@ create_checksums(struct pkg *pkg, const char *root, const char *relocation,
 				file->symlink_target = xstrdup(link);
 			}
 
-			if (pc->timestamp > (time_t)-1) {
-				file->time[0].tv_sec = pc->timestamp;
-				file->time[1].tv_sec = pc->timestamp;
-			} else {
-				file->time[0] = st.st_atim;
-				file->time[1] = st.st_mtim;
-			}
+			if (pc->timestamp > (time_t)-1)
+				file->mtime.tv_sec = pc->timestamp;
+			else
+				file->mtime = st.st_mtim;
 		}
 
 		counter_count(&counter);

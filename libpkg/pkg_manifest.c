@@ -1214,9 +1214,9 @@ pkg_emit_object(struct pkg *pkg, short flags)
 							      ucl_object_fromstring(file->symlink_target),
 							      "symlink_target", 0, false);
 				}
-				if (file->time[1].tv_sec > 0) {
+				if (file->mtime.tv_sec > 0) {
 					ucl_object_insert_key(file_attrs,
-							      ucl_object_fromint(file->time[1].tv_sec),
+							      ucl_object_fromint(file->mtime.tv_sec),
 							      "mtime", 0, false);
 				}
 

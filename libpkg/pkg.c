@@ -586,11 +586,8 @@ pkg_addfile_attr(struct pkg *pkg, const char *path, const char *sum,
 	if (sum != NULL)
 		f.sum = xstrdup(sum);
 
-	if (uname != NULL)
-		f.uname = xstrdup(uname);
-
-	if (gname != NULL)
-		f.gname = xstrdup(gname);
+	f.uname = pkg_intern(uname);
+	f.gname = pkg_intern(gname);
 
 	if (perm != 0)
 		f.perm = perm;
@@ -602,7 +599,7 @@ pkg_addfile_attr(struct pkg *pkg, const char *path, const char *sum,
 		f.symlink_target = xstrdup(symlink_target);
 
 	if (mtime > 0)
-		f.time[1].tv_sec = mtime;
+		f.mtime.tv_sec = mtime;
 
 	struct pkg_file *existing = pkg_filev_insert_sorted(&pkg->files, f);
 	if (existing != NULL) {
@@ -1571,7 +1568,7 @@ pkg_check_file(struct pkg *pkg, struct pkg_file *f, bool metadata,
 
 	if (metadata) {
 		file_status |= pkg_check_meta(&st, f->uname, f->gname, f->perm, f->fflags,
-					      f->time[1].tv_sec, f->symlink_target,
+					      f->mtime.tv_sec, f->symlink_target,
 					      symlink_target, ids);
 
 		if (!S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode))
@@ -1625,7 +1622,7 @@ emit_status:
 	}
 #endif
 	if (file_status & FILE_META_MISMATCH_MTIME) {
-		tmp_time = f->time[1].tv_sec;
+		tmp_time = f->mtime.tv_sec;
 		tm = localtime(&tmp_time);
 		strftime(db_str, sizeof(db_str), "%c", tm);
 		tmp_time = st.st_mtim.tv_sec;

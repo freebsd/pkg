@@ -633,17 +633,13 @@ file_from_entry(struct pkg_add_context *context, struct pkg_file *f,
 	f->perm = aest->st_mode;
 	f->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
 	f->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
-	free(f->uname);
-	f->uname = xstrdup(archive_entry_uname(ae));
-	free(f->gname);
-	f->gname = xstrdup(archive_entry_gname(ae));
-	/* Only use the archive entry times if the manifest did not already
+	f->uname = pkg_intern(archive_entry_uname(ae));
+	f->gname = pkg_intern(archive_entry_gname(ae));
+	/* Only use the archive entry time if the manifest did not already
 	 * provide an mtime: the manifest is the source of truth, the archive
 	 * entry may carry a different timestamp */
-	if (f->time[1].tv_sec == 0) {
-		f->time[0] = aest->st_atim;
-		f->time[1] = aest->st_mtim;
-	}
+	if (f->mtime.tv_sec == 0)
+		f->mtime = aest->st_mtim;
 	archive_entry_fflags(ae, &f->fflags, &clear);
 }
 
@@ -693,7 +689,8 @@ retry:
 		pkg_fatal_errno("Failed to create symlink: %s", path);
 	}
 
-	if (set_attrsat(fd, path, f->perm, f->uid, f->gid, f->time,
+	struct timespec times[2] = { f->mtime, f->mtime };
+	if (set_attrsat(fd, path, f->perm, f->uid, f->gid, times,
 	    context->install_as_user) != EPKG_OK) {
 		close_tempdir(tmpdir);
 		return (EPKG_FATAL);
@@ -1013,8 +1010,9 @@ create_regfile(struct pkg_add_context *context, struct pkg_file *f, struct archi
 		}
 	}
 	if (fd != -1) {
+		struct timespec times[2] = { f->mtime, f->mtime };
 		if (set_attr_tofd(fd, f->path, f->perm, f->uid, f->gid,
-		    f->time, tmpdir != NULL ? f->fflags : 0,
+		    times, tmpdir != NULL ? f->fflags : 0,
 		    context->install_as_user) != EPKG_OK) {
 			close(fd);
 			close_tempdir(tmpdir);
@@ -2441,8 +2439,7 @@ pkg_add_fromdir(struct pkg *pkg, const char *src, struct pkgdb *db __unused)
 			f->perm = st.st_mode & ~S_IFMT;
 		if (f->uid == 0 && install_as_user)
 			f->uid = st.st_uid;
-		f->time[0] = st.st_atim;
-		f->time[1] = st.st_mtim;
+		f->mtime = st.st_mtim;
 
 		if (S_ISLNK(st.st_mode)) {
 			if ((link_len = readlinkat(fromfd,

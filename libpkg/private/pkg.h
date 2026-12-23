@@ -230,21 +230,25 @@ struct pkg_dir {
 
 typedef vec_t(struct pkg_dir) pkg_dirv_t;
 
+/*
+ * There is one per file of the packages loaded, ordered not to waste any
+ * room in padding.
+ */
 struct pkg_file {
 	char		*path;
-	int64_t		 size;
 	char		*sum;
-	char		*uname;
-	char		*gname;
-	mode_t		 perm;
-	uid_t		 uid;
-	gid_t		 gid;
+	const char	*uname;		/* from pkg_intern() */
+	const char	*gname;		/* from pkg_intern() */
 	char		*temppath;
-	u_long		 fflags;
 	char		*symlink_target;
 	struct pkg_config_file *config;
-	struct timespec	 time[2];
+	int64_t		 size;
+	u_long		 fflags;
+	struct timespec	 mtime;
+	mode_t		 perm;
 	file_previous_t	 previous;
+	uid_t		 uid;
+	gid_t		 gid;
 };
 
 typedef vec_t(struct pkg_file) pkg_filev_t;

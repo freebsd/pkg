@@ -2134,7 +2134,7 @@ pkgdb_register_pkg(struct pkgdb *db, struct pkg *pkg, int forced,
 			SQL_ARG(file->perm),
 			SQL_ARG(file->fflags),
 			SQL_ARG(file->symlink_target),
-			SQL_ARG(file->time[1].tv_sec),
+			SQL_ARG(file->mtime.tv_sec),
 			SQL_ARG(package_id),
 		};
 		ret = run_prstmt(FILES, args, NELEM(args));

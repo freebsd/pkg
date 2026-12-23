@@ -1789,3 +1789,26 @@ pkg_reaper_release(struct pkg_reaper *r)
 	procctl(P_PID, r->mypid, PROC_REAP_RELEASE, NULL);
 #endif
 }
+
+/*
+ * Return a copy of str shared by all its users and never freed: for the
+ * few strings repeated by every file of a package, as its owner and group.
+ */
+const char *
+pkg_intern(const char *str)
+{
+	static hash_t *interned = NULL;
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	hash_entry *e;
+
+	if (str == NULL)
+		return (NULL);
+	pthread_mutex_lock(&lock);
+	if ((e = hash_get(interned, str)) == NULL) {
+		hash_safe_add(interned, str, NULL, NULL);
+		e = hash_get(interned, str);
+	}
+	pthread_mutex_unlock(&lock);
+
+	return (e->key);
+}
