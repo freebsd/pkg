@@ -275,7 +275,7 @@ checksum:
 		    pkg->name, pkg->version);
 		return (pkg_repo_binary_try_fetch(repo, pkg, true, mirror, destdir, symlink));
 	}
-	retval = pkg_checksum_validate_file(dest, pkg->sum);
+	retval = pkg_checksum_validate_package(dest, pkg->sum);
 	if (retval == ENOENT) {
 			pkg_emit_error("%s-%s missing "
 			    "from repository", pkg->name, pkg->version);

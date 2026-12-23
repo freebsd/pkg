@@ -35,6 +35,7 @@
 
 ATF_TC_WITHOUT_HEAD(check_symlinks);
 ATF_TC_WITHOUT_HEAD(check_pkg);
+ATF_TC_WITHOUT_HEAD(check_pkg_symlink);
 ATF_TC_WITHOUT_HEAD(check_types);
 ATF_TC_WITHOUT_HEAD(check_validity);
 ATF_TC_WITHOUT_HEAD(check_zbase32);
@@ -236,6 +237,27 @@ ATF_TC_BODY(check_pkg, tc)
 	pkg_free(p);
 }
 
+ATF_TC_BODY(check_pkg_symlink, tc)
+{
+	FILE *f;
+	char *sum;
+
+	f = fopen("foo", "w");
+	fprintf(f, "bar\n");
+	fclose(f);
+	ATF_REQUIRE_EQ(symlink("foo", "foo.pkg"), 0);
+
+	/* A package whose file is a symlink is the file it points to, not its name */
+	sum = pkg_checksum_generate_package("foo.pkg", PKG_HASH_TYPE_SHA256_HEX);
+	ATF_REQUIRE_STREQ(sum, "1$7d865e959b2466918c9863afca942d0fb89d7c9ac0c99bafc3749504ded97730");
+	free(sum);
+	ATF_CHECK(pkg_checksum_validate_package("foo.pkg", "1$7d865e959b2466918c9863afca942d0fb89d7c9ac0c99bafc3749504ded97730") == 0);
+	ATF_CHECK(pkg_checksum_validate_package("foo.pkg", "1$2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae") != 0);
+
+	ATF_REQUIRE_EQ(unlink("foo"), 0);
+	ATF_CHECK_EQ(pkg_checksum_validate_package("foo.pkg", "1$7d865e959b2466918c9863afca942d0fb89d7c9ac0c99bafc3749504ded97730"), ENOENT);
+}
+
 ATF_TC_BODY(check_sha512, tc)
 {
 	FILE *f;
@@ -357,6 +379,7 @@ ATF_TP_ADD_TCS(tp)
 	ATF_TP_ADD_TC(tp, check_symlinks);
 	ATF_TP_ADD_TC(tp, check_files);
 	ATF_TP_ADD_TC(tp, check_pkg);
+	ATF_TP_ADD_TC(tp, check_pkg_symlink);
 	ATF_TP_ADD_TC(tp, check_types);
 	ATF_TP_ADD_TC(tp, check_validity);
 	ATF_TP_ADD_TC(tp, check_zbase32);

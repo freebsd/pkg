@@ -974,8 +974,9 @@ pkg_checksum_validate_file(const char *path, const char *sum)
 	return pkg_checksum_validate_fileat(AT_FDCWD, path, sum);
 }
 
-int
-pkg_checksum_validate_fileat(int rootfd, const char *path, const char *sum)
+static int
+pkg_checksum_validate_at(int rootfd, const char *path, const char *sum,
+    int flag)
 {
 	struct stat st;
 	char *newsum;
@@ -990,7 +991,7 @@ pkg_checksum_validate_fileat(int rootfd, const char *path, const char *sum)
 			sum++;
 	}
 
-	if (fstatat(rootfd, path, &st, AT_SYMLINK_NOFOLLOW) == -1) {
+	if (fstatat(rootfd, path, &st, flag) == -1) {
 		return (errno);
 	}
 
@@ -1012,21 +1013,35 @@ pkg_checksum_validate_fileat(int rootfd, const char *path, const char *sum)
 	return (0);
 }
 
+/* The files of a package record a symlink by the name it points to */
+int
+pkg_checksum_validate_fileat(int rootfd, const char *path, const char *sum)
+{
+	return (pkg_checksum_validate_at(rootfd, path, sum, AT_SYMLINK_NOFOLLOW));
+}
+
+/* A package whose file is a symlink is the package it points to. */
+int
+pkg_checksum_validate_package(const char *path, const char *sum)
+{
+	return (pkg_checksum_validate_at(AT_FDCWD, path, sum, 0));
+}
+
 char *
 pkg_checksum_generate_file(const char *path, pkg_checksum_type_t type)
 {
 	return pkg_checksum_generate_fileat(AT_FDCWD, path, type);
 }
 
-char *
-pkg_checksum_generate_fileat(int rootfd, const char *path,
-    pkg_checksum_type_t type)
+static char *
+pkg_checksum_generate_at(int rootfd, const char *path,
+    pkg_checksum_type_t type, int flag)
 {
 	struct stat st;
 	unsigned char *sum;
 	char *cksum;
 
-	if (fstatat(rootfd, path, &st, AT_SYMLINK_NOFOLLOW) == -1) {
+	if (fstatat(rootfd, path, &st, flag) == -1) {
 		pkg_emit_errno("pkg_checksum_generate_file", "lstat");
 		return (NULL);
 	}
@@ -1043,4 +1058,19 @@ pkg_checksum_generate_fileat(int rootfd, const char *path,
 	free(sum);
 
 	return (cksum);
+}
+
+/* The files of a package record a symlink by the name it points to */
+char *
+pkg_checksum_generate_fileat(int rootfd, const char *path,
+    pkg_checksum_type_t type)
+{
+	return (pkg_checksum_generate_at(rootfd, path, type, AT_SYMLINK_NOFOLLOW));
+}
+
+/* A package whose file is a symlink is the package it points to */
+char *
+pkg_checksum_generate_package(const char *path, pkg_checksum_type_t type)
+{
+	return (pkg_checksum_generate_at(AT_FDCWD, path, type, 0));
 }
