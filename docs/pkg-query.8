@@ -92,6 +92,14 @@ of
 There are two types of keywords for the query format: the multiline and the
 normal one.
 Only one type of multiline pattern is accepted for a given query.
+The query format is printed once for each element of the list of the
+multiline pattern, or once with the pattern expanding to an empty string
+when that list is empty, so that every matched package is listed.
+Use an
+.Fl e
+evaluation such as
+.Ql %#d > 0
+to only list the packages for which the list is not empty.
 .Ss Normal patterns
 .Bl -tag -width F1
 .It Cm \&%n
@@ -508,6 +516,9 @@ List all files for all packages:
 .Pp
 List all packages with no reverse dependencies:
 .Dl $ pkg query -e '%#r = 0' %o
+.Pp
+List the dependencies of the packages which have some:
+.Dl $ pkg query -e '%#d > 0' '%n -> %do'
 .Pp
 List non-automatic packages:
 .Dl $ pkg query -e '%a = 0' %o
