@@ -300,6 +300,10 @@ options.
 .El
 .\" ---------------------------------------------------------------------------
 .Sh MANIFEST FILE DETAILS
+The manifest is written in UCL, which also accepts JSON; see the
+.Sx EXAMPLES
+section.
+It may contain the following entries:
 .Bl -tag -width ".Cm www"
 .It Cm name Ar pkg-name
 This entry sets the package's name to
@@ -375,13 +379,14 @@ For example:
    },
 },
 .Ed
-.It Cm conflict Ar pkg-glob
-Flag this package as incompatible with the one designated by
+.It Cm conflicts Ar pkg-glob ...
+Array flagging this package as incompatible with the ones designated by
+each
 .Ar pkg-glob .
 Conflicting packages cannot be installed on the same system as they may contain
 references to the same files.
-.It Cm option Ar option-name option-value
-Set the option
+.It Cm options Ar option-name option-value
+Associative array of options, setting each option
 .Ar option-name
 to the value
 .Ar option-value .
@@ -429,10 +434,15 @@ files: {
 
 .Ed
 All attributes are optional.
-.It Cm dir Ar path
+.It Cm directories Ar path
 Mimics the
-.Cm file
-entry but for directories.
+.Cm files
+entry but for directories: each
+.Ar path
+is either associated to an object with its attributes, or to
+.Dq y
+or
+.Cm true .
 .El
 .Sh PLIST FORMAT
 The following describes the plist format:
@@ -556,6 +566,25 @@ See
 .Xr pkg.conf 5 .
 .\" ---------------------------------------------------------------------------
 .Sh EXAMPLES
+A minimal manifest:
+.Bd -literal -offset indent
+name: mytool
+version: "1.0"
+origin: sysutils/mytool
+comment: "An example tool"
+desc: "An example tool, packaged by hand."
+www: "https://example.com/mytool"
+maintainer: "me@example.com"
+prefix: /usr/local
+files: {
+    "/usr/local/bin/mytool": ""
+}
+.Ed
+.Pp
+Create a package from this manifest, the files being taken from the
+system:
+.Dl % pkg create -M ./+MANIFEST -o /tmp
+.Pp
 Create package files for installed packages:
 .Dl % pkg create -a -o /usr/ports/packages/All
 .Pp
