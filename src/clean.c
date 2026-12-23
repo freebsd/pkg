@@ -129,7 +129,7 @@ keep_sum(hash_t *suml, const char *sum)
 		return;
 
 	slen = MIN(strlen(sum), PKG_FILE_CKSUM_CHARS);
-	cksum = strndup(sum, slen);
+	cksum = xstrndup(sum, slen);
 	hash_safe_add(suml, cksum, NULL, NULL);
 	free(cksum);
 }

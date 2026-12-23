@@ -357,6 +357,7 @@ pkg_repo_binary_register_conflicts(const char *origin, char **conflicts,
 	}
 	else {
 		ERROR_SQLITE(sqlite, select_id_sql);
+		sqlite3_finalize(stmt);
 		return (EPKG_FATAL);
 	}
 	sqlite3_finalize(stmt);
@@ -387,6 +388,7 @@ pkg_repo_binary_register_conflicts(const char *origin, char **conflicts,
 		}
 		else {
 			ERROR_SQLITE(sqlite, select_id_sql);
+			sqlite3_finalize(stmt);
 			return (EPKG_FATAL);
 		}
 
@@ -404,6 +406,7 @@ pkg_repo_binary_register_conflicts(const char *origin, char **conflicts,
 
 		if (ret != SQLITE_DONE) {
 			ERROR_SQLITE(sqlite, insert_conflict_sql);
+			sqlite3_finalize(stmt);
 			return (EPKG_FATAL);
 		}
 

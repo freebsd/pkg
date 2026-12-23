@@ -659,6 +659,7 @@ validate_origin(int portsfd, const char *origin)
 	cat = hash_get_value(categories, category);
 	if (cat == NULL)
 		cat = category_new(portsfd, category);
+	free(category);
 	if (cat == NULL)
 		return (false);
 
