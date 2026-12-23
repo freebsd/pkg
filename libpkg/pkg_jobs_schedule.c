@@ -50,7 +50,7 @@ pkg_jobs_schedule_job_type_string(struct pkg_solved *job)
 		[PKG_SOLVED_UPGRADE_INSTALL] = "split upgrade install",
 		[PKG_SOLVED_UPGRADE_REMOVE]  = "split upgrade delete",
 	};
-	assert((size_t)job->type < sizeof(names)/sizeof(names[0]));
+	assert((size_t)job->type < NELEM(names));
 	return (names[job->type]);
 }
 

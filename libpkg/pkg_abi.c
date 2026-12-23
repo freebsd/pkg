@@ -28,10 +28,6 @@
 
 #define _PATH_UNAME "/usr/bin/uname"
 
-#ifndef nitems
-#define	nitems(x)	(sizeof((x)) / sizeof((x)[0]))
-#endif
-
 /* All possibilities on FreeBSD as of 5/26/2014 */
 static const struct {
 	const char *elftype;
@@ -118,7 +114,7 @@ pkg_os_to_string(enum pkg_os os)
 static enum pkg_os
 pkg_os_from_string(const char *string)
 {
-	for (int i = 0; i < nitems(os_table); i++) {
+	for (int i = 0; i < NELEM(os_table); i++) {
 		if (STREQ(string, os_table[i].string)) {
 			return ((enum pkg_os)i);
 		}
@@ -148,7 +144,7 @@ pkg_arch_from_string(enum pkg_os os, const char *string)
 		}
 	}
 
-	for (int i = 0; i < nitems(arch_string_table); i++) {
+	for (int i = 0; i < NELEM(arch_string_table); i++) {
 		if (arch_string_table[i].string != NULL &&
 		    STREQ(string, arch_string_table[i].string)) {
 			return ((enum pkg_arch)i);
@@ -445,7 +441,7 @@ pkg_arch_to_legacy(const char *arch, char *dest, size_t sz)
 		goto overflow;
 	dest[i++] = ':';
 
-	for (int j = 0; j < nitems(machine_arch_translation); j++) {
+	for (int j = 0; j < NELEM(machine_arch_translation); j++) {
 		if (STREQ(arch + i, machine_arch_translation[j].archid)) {
 			if (strlcpy(dest + i, machine_arch_translation[j].elftype,
 			    sz - i) >= sz - i)

@@ -518,7 +518,7 @@ lua_sysctl_kind(const char *name, u_int *kind)
 	int mib[CTL_MAXNAME];
 	int qoid[CTL_MAXNAME + 2];
 	u_char buf[BUFSIZ];
-	size_t len = sizeof(mib) / sizeof(mib[0]);
+	size_t len = NELEM(mib);
 	size_t buflen = sizeof(buf);
 
 	if (sysctlnametomib(name, mib, &len) == -1)
