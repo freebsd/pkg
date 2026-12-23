@@ -10,7 +10,9 @@ tests_init \
 	expansion \
 	expansion_override \
 	validate_shlib_provide_paths \
-	object_option
+	object_option \
+	config_file_missing \
+	config_file_relative_rootdir
 #	duplicate_pkgs_allowed \
 
 duplicate_pkgs_allowed_body() {
@@ -247,4 +249,21 @@ object_option_body() {
 	atf_check -o ignore \
 		-e inline:"pkg: Invalid entry 'a' in PKG_ENV, expecting key=value, ignoring\n" \
 		pkg -o PKG_ENV=a,b=2 -C /dev/null -vv
+}
+
+# A configuration file given explicitly must exist
+config_file_missing_body() {
+	atf_check -s exit:1 -e match:"Cannot open ${TMPDIR}/nonexistent.conf" \
+		pkg -C ${TMPDIR}/nonexistent.conf config abi
+	atf_check -s exit:1 -e match:"Cannot open ${TMPDIR}/nonexistent.conf" \
+		env PKG_CONFIG_FILE=${TMPDIR}/nonexistent.conf pkg config abi
+}
+
+# A relative configuration file is relative to the current directory, even
+# with a root directory
+config_file_relative_rootdir_body() {
+	mkdir root
+	echo 'NAMESERVER = "192.0.2.1";' > pkg.conf
+	atf_check -o inline:"192.0.2.1\n" \
+		pkg -C pkg.conf -r ${TMPDIR}/root config nameserver
 }

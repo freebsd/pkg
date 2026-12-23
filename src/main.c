@@ -524,6 +524,8 @@ main(int argc, char **argv)
 	const char	 *reposdir = NULL;
 	char		**save_argv;
 	char		  realrootdir[MAXPATHLEN];
+	char		  realconffile[MAXPATHLEN];
+	char		  realreposdir[MAXPATHLEN];
 	int		  j;
 
 	struct option longopts[] = {
@@ -679,6 +681,23 @@ main(int argc, char **argv)
 	if (rootdir != NULL) {
 		if (realpath(rootdir, realrootdir) == NULL)
 			err(EXIT_FAILURE, "Invalid rootdir");
+		/*
+		 * The configuration file and directory given on the command
+		 * line are relative to the current directory, not to the
+		 * root directory.
+		 */
+		if (conffile != NULL && *conffile != '\0' &&
+		    conffile[0] != '/') {
+			if (realpath(conffile, realconffile) == NULL)
+				err(EXIT_FAILURE, "%s", conffile);
+			conffile = realconffile;
+		}
+		if (reposdir != NULL && *reposdir != '\0' &&
+		    reposdir[0] != '/') {
+			if (realpath(reposdir, realreposdir) == NULL)
+				err(EXIT_FAILURE, "%s", reposdir);
+			reposdir = realreposdir;
+		}
 		if (chdir(rootdir) == -1)
 			errx(EXIT_FAILURE, "chdir() failed");
 		if (pkg_set_rootdir(realrootdir) != EPKG_OK)

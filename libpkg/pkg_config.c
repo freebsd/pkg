@@ -1301,6 +1301,11 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	tmp = NULL;
 	if (path == NULL)
 		path = getenv(c[0].key);
+	/*
+	 * Only the default configuration file may be missing, an empty path
+	 * means no configuration file.
+	 */
+	bool conf_given = path != NULL && *path != '\0';
 	if (path == NULL) {
 		path = c[0].def;
 		if (ctx.pkg_rootdir) {
@@ -1310,9 +1315,14 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	}
 	obj = ucl_object_fromstring_common(path, 0, UCL_STRING_TRIM);
 	ucl_object_insert_key(config, obj, c[0].key, 0, false);
-	conffd = open(path, O_RDONLY | O_CLOEXEC);
-	if (conffd == -1 && errno != ENOENT)
+	conffd = *path == '\0' ? -1 : open(path, O_RDONLY | O_CLOEXEC);
+	if (conffd == -1 && *path != '\0' && (errno != ENOENT || conf_given)) {
 		pkg_errno("Cannot open %s", path);
+		if (conf_given) {
+			free(tmp);
+			return (EPKG_FATAL);
+		}
+	}
 	path = NULL;
 	free(tmp);
 
