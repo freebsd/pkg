@@ -80,8 +80,7 @@ pkg_plugin_hook_free(struct pkg_plugin *p)
 		return;
 
 	for (int i = 1; i < PKG_PLUGIN_HOOK_LAST; i++) {
-		if (p->hooks[i] != NULL)
-			free(p->hooks[i]);
+		free(p->hooks[i]);
 	}
 }
 

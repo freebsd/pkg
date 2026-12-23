@@ -44,66 +44,16 @@ pkg_cpe_free(struct pkg_audit_cpe *cpe)
 	{
 		return;
 	}
-
-	if(cpe->vendor)
-	{
-		free(cpe->vendor);
-		cpe->vendor = NULL;
-	}
-
-	if(cpe->product)
-	{
-		free(cpe->product);
-		cpe->product = NULL;
-	}
-
-	if(cpe->version)
-	{
-		free(cpe->version);
-		cpe->version = NULL;
-	}
-
-	if(cpe->update)
-	{
-		free(cpe->update);
-		cpe->update = NULL;
-	}
-
-	if(cpe->edition)
-	{
-		free(cpe->edition);
-		cpe->edition = NULL;
-	}
-
-	if(cpe->language)
-	{
-		free(cpe->language);
-		cpe->language = NULL;
-	}
-
-	if(cpe->sw_edition)
-	{
-		free(cpe->sw_edition);
-		cpe->sw_edition = NULL;
-	}
-
-	if(cpe->target_sw)
-	{
-		free(cpe->target_sw);
-		cpe->target_sw = NULL;
-	}
-
-	if(cpe->target_hw)
-	{
-		free(cpe->target_hw);
-		cpe->target_hw = NULL;
-	}
-
-	if(cpe->other)
-	{
-		free(cpe->other);
-		cpe->other = NULL;
-	}
+	free(cpe->vendor);
+	free(cpe->product);
+	free(cpe->version);
+	free(cpe->update);
+	free(cpe->edition);
+	free(cpe->language);
+	free(cpe->sw_edition);
+	free(cpe->target_sw);
+	free(cpe->target_hw);
+	free(cpe->other);
 
 	free(cpe);
 }

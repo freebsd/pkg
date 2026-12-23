@@ -951,15 +951,13 @@ create_regfile(struct pkg_add_context *context, struct pkg_file *f, struct archi
 			if (f->config->status == MERGE_SUCCESS)
 				cfdata = f->config->newcontent;
 			if (dprintf(fd, "%s", cfdata) < 0) {
-				if (f->config->newcontent != NULL)
-					free(f->config->newcontent);
+				free(f->config->newcontent);
 				close(fd);
 				close_tempdir(tmpdir);
 				pkg_fatal_errno("Failed to write the configuration "
 				    "file %s", f->path);
 			}
-			if (f->config->newcontent != NULL)
-				free(f->config->newcontent);
+			free(f->config->newcontent);
 		} else {
 			if (ftruncate(fd, archive_entry_size(ae)) == -1) {
 				close(fd);

@@ -234,11 +234,9 @@ pkg_macho_abi_from_fd(int fd, struct pkg_abi *abi, enum pkg_arch arch_hint)
 		enum MachOLoadCommand loadcmd = loadcmdtype & ~LC_REQ_DYLD;
 		switch (loadcmd) {
 		case LC_BUILD_VERSION:
-			if (bv) { // overwrite previous LC_VERSION_MIN_X
-				  // values
-				free(bv);
-				bv = 0;
-			}
+			/* overwrite previous LC_VERSION_MIN_X values */
+			free(bv);
+			bv = 0;
 			READ(build_version, bv);
 			break;
 		case LC_VERSION_MIN_IPHONEOS:

@@ -1314,8 +1314,7 @@ pkg_ini(const char *path, const char *reposdir, pkg_init_flags flags)
 	if (conffd == -1 && errno != ENOENT)
 		pkg_errno("Cannot open %s", path);
 	path = NULL;
-	if (tmp != NULL)
-		free(tmp);
+	free(tmp);
 
 	config_parse_abi_options(conffd);
 	if (!config_init_abi(&ctx.abi)) {

@@ -206,10 +206,8 @@ job_status_begin(sb_t *msg)
 void
 progressbar_start(const char *pmsg)
 {
-	if (progress_message) {
-		free(progress_message);
-		progress_message = NULL;
-	}
+	free(progress_message);
+	progress_message = NULL;
 
 	if (quiet)
 		return;

@@ -58,8 +58,7 @@ set_lock_comment(struct pkgdb *db, struct pkg *pkg, const char *comment)
 
 	pkg_get(pkg, PKG_ATTR_NAME, &name);
 	pkgdb_local_get(db, name, LOCK_COMMENT_KEY, &cur);
-	if (cur != NULL)
-		free(cur);
+	free(cur);
 
 	/* An empty comment removes the existing one. */
 	return (pkgdb_local_set(db, name, LOCK_COMMENT_KEY,
