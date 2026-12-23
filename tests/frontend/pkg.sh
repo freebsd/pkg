@@ -6,6 +6,7 @@ tests_init \
 	pkg_no_database \
 	pkg_activate \
 	pkg_local_file_readonly \
+	pkg_wal_after_readonly \
 	pkg_activate_wal_readonly \
 	pkg_config_defaults \
 	pkg_create_manifest_bad_syntax \
@@ -50,6 +51,26 @@ pkg_local_file_readonly_body() {
 	    install -Un "${TMPDIR}/test-2.pkg"
 	chmod 644 local.sqlite
 	atf_check -o inline:"1\n" pkg query "%v" test
+}
+
+pkg_wal_after_readonly_body() {
+	test "$(id -u)" != 0 || atf_skip "root can always write to the database"
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 /usr/local
+	atf_check -o ignore pkg register -M test.ucl
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 2 /usr/local
+	atf_check pkg create -M test.ucl
+
+	# A read can leave an empty WAL with the database's read-only mode.
+	chmod 444 local.sqlite
+	atf_check -o inline:"1\n" pkg query "%v" test
+	chmod 644 local.sqlite
+
+	# The first write after restoring access must work.
+	atf_check -o ignore -e empty -s exit:0 \
+	    pkg -o REPOS_DIR=/dev/null -o PKG_CACHEDIR="${TMPDIR}" \
+	    install -Uy "${TMPDIR}/test-2.pkg"
+	atf_check -o inline:"2\n" pkg query "%v" test
 }
 
 pkg_activate_wal_readonly_body() {

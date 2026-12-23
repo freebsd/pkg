@@ -1191,6 +1191,40 @@ pkgdb_compat_schema(struct pkgdb *db)
 	return (EPKG_OK);
 }
 
+/*
+ * A reader can leave the database's read-only mode on the WAL and
+ * shared memory. Restore only the owner's write bit in the same user's
+ * private database directory. Opening and closing the shm file here
+ * would release POSIX locks held by other connections in this process.
+ */
+static void
+pkgdb_restore_sidecar_mode(int dfd, const char *name, bool wal)
+{
+	struct stat dir, db, sb;
+	uid_t uid = geteuid();
+	mode_t mode;
+
+	if (uid == 0 || getuid() != uid || getenv("INSTALL_AS_USER") == NULL ||
+	    faccessat(dfd, name, W_OK, AT_EACCESS) == 0 || errno != EACCES)
+		return;
+	if (fstat(dfd, &dir) != 0 || dir.st_uid != uid || (dir.st_mode & 022) != 0)
+		return;
+	if (fstatat(dfd, "local.sqlite", &db, AT_SYMLINK_NOFOLLOW) != 0 ||
+	    !S_ISREG(db.st_mode) || db.st_uid != uid || db.st_nlink != 1)
+		return;
+	mode = db.st_mode & 07777;
+	if ((mode & 0600) != 0600 || (mode & ~0644) != 0)
+		return;
+
+	if (fstatat(dfd, name, &sb, AT_SYMLINK_NOFOLLOW) != 0 ||
+	    !S_ISREG(sb.st_mode) || sb.st_nlink != 1 || sb.st_uid != uid ||
+	    sb.st_gid != db.st_gid || (sb.st_mode & 07777) != (mode & ~S_IWUSR) ||
+	    (wal && sb.st_size != 0))
+		return;
+	if (fchmodat(dfd, name, mode, AT_SYMLINK_NOFOLLOW) != 0)
+		pkg_emit_errno("fchmodat", name);
+}
+
 int
 pkgdb_open_all2(struct pkgdb **db_p, pkgdb_t type, c_charv_t *reponames)
 {
@@ -1309,6 +1343,12 @@ retry:
 			pkgdb_nfs_corruption(db->sqlite);
 			pkgdb_close(db);
 			return (EPKG_FATAL);
+		}
+
+		/* A read request may have reopened the database for migration. */
+		if (!create && !sqlite3_db_readonly(db->sqlite, "main")) {
+			pkgdb_restore_sidecar_mode(dbdirfd, "local.sqlite-wal", true);
+			pkgdb_restore_sidecar_mode(dbdirfd, "local.sqlite-shm", false);
 		}
 
 		/* Wait up to 5 seconds if database is busy */
