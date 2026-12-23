@@ -45,7 +45,6 @@
 #include "private/event.h"
 #include "private/pkg.h"
 #include "private/fetch.h"
-#include <utlist.h>
 #include "private/utils.h"
 
 struct http_mirror {
@@ -53,6 +52,27 @@ struct http_mirror {
 	bool reldoc;
 	struct http_mirror *next;
 };
+
+/* Append the mirrors of list to the end of *head */
+static void
+http_mirrors_append(struct http_mirror **head, struct http_mirror *list)
+{
+	while (*head != NULL)
+		head = &(*head)->next;
+	*head = list;
+}
+
+static void
+http_mirrors_free(struct http_mirror *m)
+{
+	struct http_mirror *next;
+
+	for (; m != NULL; m = next) {
+		next = m->next;
+		fetchFreeURL(m->url);
+		free(m);
+	}
+}
 
 #define PKG_HTTP_MIRROR_LIST_MAX_SIZE	(1024 * 1024)
 #define PKG_HTTP_MIRROR_LIST_MAX_LINE	MAXPATHLEN
@@ -65,7 +85,7 @@ gethttpmirrors(struct pkg_repo *repo, const char *url, bool withdoc) {
 	char *walk;
 	size_t linelen, total = 0, nmirrors = 0;
 	int c;
-	struct http_mirror *m, *new_mirrors = NULL, *tmp;
+	struct http_mirror *m, *new_mirrors = NULL, **tail = &new_mirrors;
 	struct url *u;
 	bool accepted = false;
 
@@ -121,7 +141,8 @@ gethttpmirrors(struct pkg_repo *repo, const char *url, bool withdoc) {
 				m->reldoc = withdoc;
 				m->url = u;
 				m->next = NULL;
-				LL_APPEND(new_mirrors, m);
+				*tail = m;
+				tail = &m->next;
 				nmirrors++;
 			}
 		}
@@ -132,14 +153,10 @@ gethttpmirrors(struct pkg_repo *repo, const char *url, bool withdoc) {
 
 done:
 	fclose(f);
-	if (accepted) {
-		LL_CONCAT(repo->http, new_mirrors);
-	} else {
-		LL_FOREACH_SAFE(new_mirrors, m, tmp) {
-			fetchFreeURL(m->url);
-			free(m);
-		}
-	}
+	if (accepted)
+		http_mirrors_append(&repo->http, new_mirrors);
+	else
+		http_mirrors_free(new_mirrors);
 }
 
 /*
@@ -161,7 +178,7 @@ pkg_repo_http_mirror_append(struct pkg_repo *repo, const char *url,
 	m->url = u;
 	m->reldoc = reldoc;
 	m->next = NULL;
-	LL_APPEND(repo->http, m);
+	http_mirrors_append(&repo->http, m);
 }
 
 /*
@@ -445,15 +462,12 @@ void
 libfetch_cleanup(struct pkg_repo *repo)
 {
 	if (repo->mirror_type == HTTP) {
-		struct http_mirror *m, *tmp;
-		LL_FOREACH_SAFE(repo->http, m, tmp) {
-			fetchFreeURL(m->url);
-			free(m);
-		}
+		http_mirrors_free(repo->http);
 		repo->http = NULL;
 	} else if (repo->mirror_type == SRV) {
-		struct dns_srvinfo *s, *stmp;
-		LL_FOREACH_SAFE(repo->srv, s, stmp) {
+		struct dns_srvinfo *s, *next;
+		for (s = repo->srv; s != NULL; s = next) {
+			next = s->next;
 			free(s);
 		}
 		repo->srv = NULL;

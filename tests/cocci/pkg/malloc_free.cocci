@@ -30,7 +30,6 @@ n = malloc@p1(...)
     when != HASH_ADD_INT(E, E1, n)
     when != HASH_ADD_STR(E, E1, n)
     when != HASH_ADD_INO(E, E1, n)
-    when != LL_APPEND(E, n)
 (
   return \(0\|<+...n...+>\|ptr\);
 |
