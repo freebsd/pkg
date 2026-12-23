@@ -5,7 +5,6 @@ include @builddir@/mk/defs.mk
 
 LOCAL_CFLAGS=	-I$(top_srcdir)/compat \
 		-I$(top_srcdir)/external/libucl/include \
-		-I$(top_srcdir)/external/include \
 		-I$(top_srcdir)/external/sqlite \
 		-I$(top_srcdir)/external/lua/src \
 		-I$(top_srcdir)/libpkg \
