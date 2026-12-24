@@ -168,6 +168,7 @@ lua_exec(lua_State *L)
 	}
 	while (waitpid(pid, &pstat, 0) == -1) {
 		if (errno != EINTR) {
+			r = errno;
 			lua_pushnil(L);
 			lua_pushstring(L, strerror(r));
 			lua_pushinteger(L, r);
