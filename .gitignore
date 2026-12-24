@@ -84,6 +84,10 @@ scripts/sbin/pkg2ng
 /tests/Kyuafile
 /tests/checksum
 /tests/deps_formula
+/tests/fetch_file
+/tests/fetch_http
+/tests/fetch_tcp
+/tests/filesdb
 # Almost everything in tests/frontend is generated aside from .sh, .in and .binin files.
 /tests/frontend/*
 !/tests/frontend/*.sh
@@ -94,9 +98,14 @@ scripts/sbin/pkg2ng
 /tests/frontend/libtest2fbsd.so.1
 /tests/frontend/libtestfbsd.so.1
 /tests/frontend/test_environment.sh
+# Almost everything in tests/fuzz is generated aside from the .c sources and Makefile.in.
+/tests/fuzz/*
+!/tests/fuzz/*.c
+!/tests/fuzz/Makefile.in
 /tests/hash
 /tests/kv
 /tests/lua
+/tests/macho_bounds
 /tests/metalog
 /tests/merge
 /tests/packing
@@ -104,13 +113,20 @@ scripts/sbin/pkg2ng
 /tests/pkg_add_dir_to_del
 /tests/pkg_cpe
 /tests/pkg_elf
+/tests/pkg_jobs_need_upgrade
 /tests/pkg_osvf
 /tests/pkg_printf
+/tests/pkg_repo_meta
 /tests/pkg_validation
+/tests/pkgdb_local
+/tests/pkgdb_replace
 /tests/plist
 /tests/rcscripts
+/tests/reaper
+/tests/sb
 /tests/shlibs
 /tests/ssh
+/tests/stringset
 /tests/utils
 /tests/vec
 /UndefinedBehaviour.suppress
