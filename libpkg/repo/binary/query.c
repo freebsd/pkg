@@ -1136,13 +1136,11 @@ skip:
 }
 
 int
-pkg_repo_binary_ensure_loaded(struct pkg_repo *repo,
+pkg_repo_binary_ensure_loaded(struct pkg_repo *repo __unused,
 	struct pkg *pkg, unsigned flags)
 {
-	sqlite3 *sqlite = PRIV_GET(repo);
 	struct pkg *cached = NULL;
 	char path[MAXPATHLEN];
-	int rc;
 
 	if (pkg->type == PKG_GROUP_REMOTE)
 		return (EPKG_OK);
@@ -1159,17 +1157,6 @@ pkg_repo_binary_ensure_loaded(struct pkg_repo *repo,
 			       "attempting to load info from an installed package",
 			       pkg->name, pkg->version);
 		return EPKG_FATAL;
-
-		/* XXX If package is installed, get info from SQLite ???  */
-		rc = pkgdb_ensure_loaded_sqlite(sqlite, pkg, flags);
-		if (rc != EPKG_OK) {
-			return rc;
-		}
-		/* probably unnecessary */
-		if ((pkg->flags & flags) != flags) {
-			return EPKG_FATAL;
-		}
-		return rc;
 	}
 	/*
 	 * Try to get that information from fetched package in cache

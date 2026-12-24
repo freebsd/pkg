@@ -96,17 +96,6 @@ int pkgdb_ensure_loaded_sqlite(sqlite3 *sqlite, struct pkg *pkg, unsigned flags)
 void pkgshell_open(const char **r);
 
 /**
- * Register a conflicts list in a repo
- * @param origin the origin of a package
- * @param conflicts a list of conflicts origins
- * @param conflicts_num number of conflicts for this package
- * @param sqlite database
- * @return error code
- */
-int pkgdb_repo_register_conflicts(const char *origin, char **conflicts,
-		int conflicts_num, sqlite3 *sqlite);
-
-/**
  * Get query for the specified match type
  * @param pattern
  * @param match

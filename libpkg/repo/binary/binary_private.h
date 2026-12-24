@@ -188,14 +188,12 @@ typedef enum _sql_prstmt_index {
 	SHLIB_PROV,
 	ANNOTATE1,
 	ANNOTATE2,
-	EXISTS,
 	REPO_VERSION,
 	DELETE,
 	PROVIDE,
 	PROVIDES,
 	REQUIRE,
 	REQUIRES,
-	PKGID,
 	PRSTMT_LAST,
 } sql_prstmt_index;
 

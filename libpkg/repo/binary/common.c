@@ -91,10 +91,6 @@ static sql_prstmt sql_prepared_statements[PRSTMT_LAST] = {
 		"INSERT OR IGNORE INTO pkg_shlibs_provided(package_id, shlib_id) "
 		"VALUES (?1, (SELECT id FROM shlibs WHERE name = ?2))",
 	},
-	[EXISTS] = {
-		NULL,
-		"SELECT count(*) FROM packages WHERE cksum=?1",
-	},
 	[ANNOTATE1] = {
 		NULL,
 		"INSERT OR IGNORE INTO annotation(annotation) "
@@ -113,8 +109,7 @@ static sql_prstmt sql_prepared_statements[PRSTMT_LAST] = {
 	},
 	[DELETE] = {
 		NULL,
-		"DELETE FROM packages WHERE origin=?1;"
-		"DELETE FROM pkg_search WHERE origin=?1;",
+		"DELETE FROM packages WHERE origin=?1",
 	},
 	[PROVIDE] = {
 		NULL,
@@ -133,10 +128,6 @@ static sql_prstmt sql_prepared_statements[PRSTMT_LAST] = {
 		NULL,
 		"INSERT OR IGNORE INTO pkg_requires(package_id, require_id) "
 		"VALUES (?1, (SELECT id FROM requires WHERE require = ?2))",
-	},
-	[PKGID] = {
-		NULL,
-		"SELECT id FROM packages WHERE name = ?1 AND version = ?2",
 	},
 	/* PRSTMT_LAST */
 };

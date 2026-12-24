@@ -96,7 +96,6 @@ pkg_repo_binary_delete_conflicting(const char *origin, const char *version,
 	const unsigned char *oversion;
 
 	sql_arg_t arg[] = { SQL_ARG(origin) };
-	sql_arg_t args[] = { SQL_ARG(origin), SQL_ARG(origin) };
 	if (pkg_repo_binary_run_prstatement(REPO_VERSION, arg, NELEM(arg)) != SQLITE_ROW) {
 		ret = EPKG_FATAL;
 		goto cleanup;
@@ -109,7 +108,7 @@ pkg_repo_binary_delete_conflicting(const char *origin, const char *version,
 					"version %s in repo with package %s",
 					oversion, origin);
 
-			if (pkg_repo_binary_run_prstatement(DELETE, args, NELEM(args)) !=
+			if (pkg_repo_binary_run_prstatement(DELETE, arg, NELEM(arg)) !=
 							SQLITE_DONE)
 				ret = EPKG_FATAL;
 			else
@@ -127,7 +126,7 @@ pkg_repo_binary_delete_conflicting(const char *origin, const char *version,
 	}
 	else {
 		ret = EPKG_OK;
-		if (pkg_repo_binary_run_prstatement(DELETE, args, NELEM(args)) != SQLITE_DONE)
+		if (pkg_repo_binary_run_prstatement(DELETE, arg, NELEM(arg)) != SQLITE_DONE)
 			ret = EPKG_FATAL;
 	}
 
@@ -330,96 +329,6 @@ try_again:
 	return (EPKG_OK);
 }
 
-static int
-pkg_repo_binary_register_conflicts(const char *origin, char **conflicts,
-		int conflicts_num, sqlite3 *sqlite)
-{
-	const char clean_conflicts_sql[] = ""
-			"DELETE FROM pkg_conflicts "
-			"WHERE package_id = ?1;";
-	const char select_id_sql[] = ""
-			"SELECT id FROM packages "
-			"WHERE origin = ?1;";
-	const char insert_conflict_sql[] = ""
-			"INSERT INTO pkg_conflicts "
-			"(package_id, conflict_id) "
-			"VALUES (?1, ?2);";
-	sqlite3_stmt *stmt = NULL;
-	int ret, i;
-	int64_t origin_id, conflict_id;
-
-	pkg_debug(4, "pkgdb_repo_register_conflicts: running '%s'", select_id_sql);
-	stmt = prepare_sql(sqlite, select_id_sql);
-	if (stmt == NULL)
-		return (EPKG_FATAL);
-
-	sqlite3_bind_text(stmt, 1, origin, -1, SQLITE_TRANSIENT);
-	ret = sqlite3_step(stmt);
-
-	if (ret == SQLITE_ROW) {
-		origin_id = sqlite3_column_int64(stmt, 0);
-	}
-	else {
-		ERROR_SQLITE(sqlite, select_id_sql);
-		sqlite3_finalize(stmt);
-		return (EPKG_FATAL);
-	}
-	sqlite3_finalize(stmt);
-
-	pkg_debug(4, "pkgdb_repo_register_conflicts: running '%s'", clean_conflicts_sql);
-	stmt = prepare_sql(sqlite, clean_conflicts_sql);
-	if (stmt == NULL)
-		return (EPKG_FATAL);
-
-	sqlite3_bind_int64(stmt, 1, origin_id);
-	/* Ignore cleanup result */
-	(void)sqlite3_step(stmt);
-
-	sqlite3_finalize(stmt);
-
-	for (i = 0; i < conflicts_num; i ++) {
-		/* Select a conflict */
-		pkg_debug(4, "pkgdb_repo_register_conflicts: running '%s'", select_id_sql);
-		stmt = prepare_sql(sqlite, select_id_sql);
-		if (stmt == NULL)
-			return (EPKG_FATAL);
-
-		sqlite3_bind_text(stmt, 1, conflicts[i], -1, SQLITE_TRANSIENT);
-		ret = sqlite3_step(stmt);
-
-		if (ret == SQLITE_ROW) {
-			conflict_id = sqlite3_column_int64(stmt, 0);
-		}
-		else {
-			ERROR_SQLITE(sqlite, select_id_sql);
-			sqlite3_finalize(stmt);
-			return (EPKG_FATAL);
-		}
-
-		sqlite3_finalize(stmt);
-
-		/* Insert a pair */
-		pkg_debug(4, "pkgdb_repo_register_conflicts: running '%s'", insert_conflict_sql);
-		stmt = prepare_sql(sqlite, insert_conflict_sql);
-		if (stmt == NULL)
-			return (EPKG_FATAL);
-
-		sqlite3_bind_int64(stmt, 1, origin_id);
-		sqlite3_bind_int64(stmt, 2, conflict_id);
-		ret = sqlite3_step(stmt);
-
-		if (ret != SQLITE_DONE) {
-			ERROR_SQLITE(sqlite, insert_conflict_sql);
-			sqlite3_finalize(stmt);
-			return (EPKG_FATAL);
-		}
-
-		sqlite3_finalize(stmt);
-	}
-
-	return (EPKG_OK);
-}
-
 /*
  * The catalogue is untrusted and its path, name and version fields are
  * used to build file names below the cache directory and the mirror
@@ -538,42 +447,6 @@ cleanup:
 	pkg_free(pkg);
 
 	return (rc);
-}
-
-static void __unused
-pkg_repo_binary_parse_conflicts(FILE *f, sqlite3 *sqlite)
-{
-	size_t linecap = 0;
-	ssize_t linelen;
-	char *linebuf = NULL, *p, **deps;
-	const char *origin, *pdep;
-	int ndep, i;
-	const char conflicts_clean_sql[] = ""
-			"DELETE FROM pkg_conflicts;";
-
-	pkg_debug(4, "pkg_parse_conflicts_file: running '%s'", conflicts_clean_sql);
-	(void)sql_exec(sqlite, conflicts_clean_sql);
-
-	while ((linelen = getline(&linebuf, &linecap, f)) > 0) {
-		p = linebuf;
-		origin = strsep(&p, ":");
-		/* Check dependencies number */
-		pdep = p;
-		ndep = 1;
-		while (*pdep != '\0') {
-			if (*pdep == ',')
-				ndep ++;
-			pdep ++;
-		}
-		deps = xmalloc(sizeof(char *) * ndep);
-		for (i = 0; i < ndep; i ++) {
-			deps[i] = strsep(&p, ",\n");
-		}
-		pkg_repo_binary_register_conflicts(origin, deps, ndep, sqlite);
-		free(deps);
-	}
-
-	free(linebuf);
 }
 
 static void
