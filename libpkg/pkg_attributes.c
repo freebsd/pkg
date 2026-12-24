@@ -31,16 +31,6 @@ pkg_dep_free_content(struct pkg_dep *d)
 	vec_free(&d->alternatives);
 }
 
-void
-pkg_dep_free(struct pkg_dep *d)
-{
-	if (d == NULL)
-		return;
-
-	pkg_dep_free_content(d);
-	free(d);
-}
-
 const char *
 pkg_dep_get(struct pkg_dep const * const d, const pkg_dep_attr attr)
 {

@@ -518,19 +518,6 @@ set_nonblocking(int fd)
 	}
 }
 
-void
-set_blocking(int fd)
-{
-	int flags;
-
-	if ((flags = fcntl(fd, F_GETFL)) == -1)
-		return;
-	if (flags & O_NONBLOCK) {
-		flags &= ~O_NONBLOCK;
-		fcntl(fd, F_SETFL, flags);
-	}
-}
-
 /* Spawn a process from pfunc, returning it's pid. The fds array passed will
  * be filled with two descriptors: fds[0] will read from the child process,
  * and fds[1] will write to it.
@@ -1458,22 +1445,6 @@ get_http_auth(void)
 		return (NULL);
 	}
 	return (str);
-}
-
-bool
-charv_contains(charv_t *v, const char *el, bool casesensitive)
-{
-	vec_foreach(*v, i) {
-		if (casesensitive) {
-			if (STREQ(v->d[i], el))
-				return (true);
-		} else {
-			if (STRIEQ(v->d[i], el)) {
-				return (true);
-			}
-		}
-	}
-	return (false);
 }
 
 bool

@@ -830,7 +830,6 @@ pkg_kv_insert_or_free(kvlist_t *v, struct pkg_kv *el)
 		pkg_kv_free(el);
 }
 
-void pkg_dep_free(struct pkg_dep *);
 void pkg_dep_free_content(struct pkg_dep *);
 int pkg_dep_cmp(const void *, const void *);
 DEFINE_VEC_INSERT_SORTED_PROTO(pkg_depv_t, pkg_depv, struct pkg_dep);

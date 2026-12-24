@@ -73,7 +73,6 @@ struct dns_srvinfo *
 	dns_getsrvinfo(const char *zone);
 
 int set_nameserver(const char *nsname);
-void set_blocking(int fd);
 void set_nonblocking(int fd);
 
 int pkg_symlink_cksum(const char *path, const char *root, char *cksum);
@@ -98,7 +97,6 @@ void append_random_suffix(char *buf, int buflen, int suffixlen);
 char *json_escape(const char *str);
 const char *get_http_auth(void);
 bool c_charv_contains(c_charv_t *, const char *, bool);
-bool charv_contains(charv_t *, const char *, bool);
 bool str_ends_with(const char *str, const char *end);
 const char *pkg_intern(const char *str);
 bool pkg_is_safe_relative_path(const char *path);
