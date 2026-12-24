@@ -57,7 +57,6 @@ static hash_t *pkgsign_verifiers;
 static struct pkgsign_impl {
 	const char			*pi_name;
 	const struct pkgsign_ops	*pi_ops;
-	int				 pi_refs; /* XXX */
 } pkgsign_builtins[] = {
 	{
 		.pi_name = "rsa",
@@ -127,7 +126,6 @@ pkgsign_new(const char *name, struct pkgsign_ctx **ctx)
 		return (ret);
 	}
 
-	impl->pi_refs++;
 	*ctx = nctx;
 	return (EPKG_OK);
 }
@@ -182,7 +180,6 @@ pkgsign_free(struct pkgsign_ctx *ctx)
 	if (ops->pkgsign_free != NULL)
 		(*ops->pkgsign_free)(ctx);
 
-	impl->pi_refs--;
 	free(ctx);
 }
 
