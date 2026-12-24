@@ -1265,7 +1265,6 @@ exec_query(int argc, char **argv)
 		pkgname = i < argc ? argv[i] : NULL;
 
 		if ((it = pkgdb_query_cond(db, condition_sql, pkgname, match)) == NULL) {
-			warnx("DEBUG: %s/%s\n", condition_sql ? condition_sql : "-", pkgname ? pkgname : "-");
 			retcode = EXIT_FAILURE;
 			break;
 		}
