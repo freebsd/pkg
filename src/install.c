@@ -103,13 +103,6 @@ exec_install(int argc, char **argv)
 		{ NULL,			0,			NULL,	0   },
 	};
 
-	if (STREQ(argv[0], "add")) {
-		auto_update = false;
-		local_only = true;
-		yes = true;
-		quiet = true;
-	}
-
 	while ((ch = getopt_long(argc, argv, "+ACfFgiIlMnNqr:RUXxy", longopts, NULL)) != -1) {
 		switch (ch) {
 		case 'A':

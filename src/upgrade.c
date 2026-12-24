@@ -102,9 +102,6 @@ check_vulnerable(struct pkg_audit *audit, struct pkgdb *db, int sock)
 	pkgdb_it_free(it);
 	pkgdb_close(db);
 
-	if (check == NULL)
-	        goto out_cleanup;
-
 	if (pkg_audit_load(audit, NULL) != EPKG_OK) {
 		warn("unable to open vulnxml file");
 	        goto out_cleanup;
