@@ -23,7 +23,6 @@
 
 #include "private/pkg_osvf.h"
 #include "private/utils.h"
-#include "hash.h"
 
 /*
   Open Source Vulnerability format: https://ossf.github.io/osv-schema/
@@ -705,53 +704,18 @@ pkg_osvf_free_entry(struct pkg_osvf_entry *entry)
 	free(entry);
 }
 
-static hash_t *
-pkg_osvf_create_seek_hash(struct pkg_osvf_hash *osvf_ptr)
-{
-	hash_t *hash_table = hash_new();
-
-	while(osvf_ptr->name)
-	{
-		hash_add(hash_table, osvf_ptr->name, osvf_ptr, NULL);
-		osvf_ptr ++;
-	}
-
-	return hash_table;
-}
-
 static unsigned int
 pkg_osvf_get_hash(const char *key, struct pkg_osvf_hash *global, unsigned int unknow)
 {
-	hash_t *hash = NULL;
-	hash_entry *entry = NULL;
-	struct pkg_osvf_hash *rtn_struct = NULL;
-	unsigned int rtn_value = unknow;
+	if (key == NULL)
+		return (unknow);
 
-	if(!key)
-	{
-		return rtn_value;
+	for (; global->name != NULL; global++) {
+		if (STREQ(global->name, key))
+			return (global->value);
 	}
 
-	/*
-	 * Create seek table with struct
-	 * Make easier to seek
-	 */
-	hash = pkg_osvf_create_seek_hash(global);
-
-	entry = hash_get(hash, key);
-
-	/*
-	 * If there was key then get it and
-	 * free hash table as we don't need it anymore
-	 */
-	if(entry)
-	{
-		rtn_struct = (struct pkg_osvf_hash *) entry->value;
-		rtn_value = rtn_struct->value;
-		hash_destroy(hash);
-	}
-
-	return rtn_value;
+	return (unknow);
 }
 
 

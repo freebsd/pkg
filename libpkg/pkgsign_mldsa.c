@@ -258,8 +258,11 @@ mldsa_sign_data(struct pkgsign_ctx *sctx, const unsigned char *msg,
 	*sigret = xcalloc(1, *siglen);
 
 	/* Now do the signing */
-	if (EVP_PKEY_sign(ctx, *sigret, siglen, msg, msgsz) <= 0)
+	if (EVP_PKEY_sign(ctx, *sigret, siglen, msg, msgsz) <= 0) {
+		free(*sigret);
+		*sigret = NULL;
 		goto out;
+	}
 
 	assert(*siglen < INT_MAX);
 	rc = EPKG_OK;

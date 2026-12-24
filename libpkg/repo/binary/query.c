@@ -1069,22 +1069,22 @@ pkg_repo_binary_groupsearch(struct pkg_repo *repo, const char *pattern, match_t 
 			break;
 		case MATCH_INTERNAL:
 			if (!STREQ(cmp, pattern))
-				continue;
+				goto skip;
 			break;
 		case MATCH_EXACT:
 			if (pkgdb_case_sensitive()) {
 				if (!STREQ(cmp, pattern))
-					continue;
+					goto skip;
 			} else {
 				if (!STRIEQ(cmp, pattern))
-					continue;
+					goto skip;
 			}
 			break;
 		case MATCH_GLOB:
 			if (!pkgdb_case_sensitive())
 				flag = FNM_CASEFOLD;
 			if (fnmatch(pattern, cmp, flag) == FNM_NOMATCH)
-				continue;
+				goto skip;
 			break;
 		case MATCH_REGEX:
 			if (re == NULL) {
@@ -1101,7 +1101,9 @@ pkg_repo_binary_groupsearch(struct pkg_repo *repo, const char *pattern, match_t 
 				if (regcomp(re, pat, flag) != 0) {
 					pkg_emit_error("Invalid regular expression '%s'",
 					    pattern);
+					ucl_object_unref(el);
 					ucl_object_unref(groups);
+					free(re);
 					if (ar != NULL)
 						ucl_object_unref(ar);
 					free(newpattern);
@@ -1110,16 +1112,21 @@ pkg_repo_binary_groupsearch(struct pkg_repo *repo, const char *pattern, match_t 
 				free(newpattern);
 			}
 			if (regexec(re, cmp, 0, NULL, 0) == REG_NOMATCH)
-				continue;
+				goto skip;
 			break;
 		}
 		if (ar == NULL)
 			ar = ucl_object_typed_new(UCL_ARRAY);
 		ucl_array_append(ar, el);
+		continue;
+skip:
+		ucl_object_unref(el);
 	}
 
-	if (re != NULL)
+	if (re != NULL) {
 		regfree(re);
+		free(re);
+	}
 	ucl_object_unref(groups);
 
 	if (ar == NULL)

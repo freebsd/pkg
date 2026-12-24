@@ -202,6 +202,7 @@ exec_set(int argc, char **argv)
 	if ((argc < 1 && match != MATCH_ALL) ||
 		(newautomatic == -1 && newvital == -1 && newvalue == NULL) ||
 		(sets & (NAME|ORIGIN)) == (NAME|ORIGIN)) {
+		free(oldvalue);
 		free(newvalue);
 		usage_set();
 		return (EXIT_FAILURE);
@@ -217,6 +218,8 @@ exec_set(int argc, char **argv)
 	}
 	if (partial && ((sets & (NAME|ORIGIN)) == 0)) {
 		warnx("-p requires either -o or -n option");
+		free(oldvalue);
+		free(newvalue);
 		usage_set();
 		return (EXIT_FAILURE);
 	}
@@ -224,6 +227,7 @@ exec_set(int argc, char **argv)
 	retcode = pkgdb_access(PKGDB_MODE_READ|PKGDB_MODE_WRITE,
 			       PKGDB_DB_LOCAL);
 	if (retcode == EPKG_ENODB) {
+		free(oldvalue);
 		free(newvalue);
 		if (match == MATCH_ALL)
 			return (EXIT_SUCCESS);
@@ -231,22 +235,26 @@ exec_set(int argc, char **argv)
 			warnx("No packages installed.  Nothing to do!");
 		return (EXIT_SUCCESS);
 	} else if (retcode == EPKG_ENOACCESS) {
+		free(oldvalue);
 		free(newvalue);
 		warnx("Insufficient privileges to modify the package database");
 		return (EXIT_FAILURE);
 	} else if (retcode != EPKG_OK) {
 		warnx("Error accessing package database");
+		free(oldvalue);
 		free(newvalue);
 		return (EXIT_FAILURE);
 	}
 
 	if (pkgdb_open(&db, PKGDB_DEFAULT) != EPKG_OK) {
+		free(oldvalue);
 		free(newvalue);
 		return (EXIT_FAILURE);
 	}
 
 	if (pkgdb_obtain_lock(db, PKGDB_LOCK_EXCLUSIVE) != EPKG_OK) {
 		pkgdb_close(db);
+		free(oldvalue);
 		free(newvalue);
 		warnx("Cannot get an exclusive lock on a database, it is locked by another process");
 		return (EXIT_FAILURE);
@@ -254,6 +262,7 @@ exec_set(int argc, char **argv)
 
 	if (pkgdb_transaction_begin(db, NULL) != EPKG_OK) {
 		pkgdb_close(db);
+		free(oldvalue);
 		free(newvalue);
 		warnx("Cannot start transaction for update");
 		return (EXIT_FAILURE);

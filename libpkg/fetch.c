@@ -258,6 +258,16 @@ select_fetcher(const char *url)
 	return (NULL);
 
 }
+
+static void
+fake_repo_free(struct pkg_repo *repo)
+{
+	if (repo == NULL)
+		return;
+	free(repo->url);
+	free(repo);
+}
+
 int
 pkg_fetch_file_to_fd(struct pkg_repo *repo, int dest, struct fetch_item *fi,
     bool silent)
@@ -297,6 +307,7 @@ pkg_fetch_file_to_fd(struct pkg_repo *repo, int dest, struct fetch_item *fi,
 		repo->fetcher = select_fetcher(fi->url);
 	if (repo->fetcher == NULL) {
 		pkg_emit_error("Unknown scheme: %s", fi->url);
+		fake_repo_free(fakerepo);
 		return (EPKG_FATAL);
 	}
 
@@ -307,7 +318,8 @@ pkg_fetch_file_to_fd(struct pkg_repo *repo, int dest, struct fetch_item *fi,
 					URL_SCHEME_PREFIX
 					":// implies SRV mirror type", fi->url);
 
-			/* Too early for there to be anything to cleanup */
+			/* Too early for there to be anything else to cleanup */
+			fake_repo_free(fakerepo);
 			return(EPKG_FATAL);
 		}
 		fi->url += nsz;
@@ -359,10 +371,7 @@ cleanup:
 		repo->fetcher->close(repo);
 	else if (opened && retcode != EPKG_OK)
 		fh_close(repo);
-	if (fakerepo != NULL) {
-		free(fakerepo->url);
-		free(fakerepo);
-	}
+	fake_repo_free(fakerepo);
 
 	if (retcode == EPKG_OK) {
 		struct timespec ts[2] = {

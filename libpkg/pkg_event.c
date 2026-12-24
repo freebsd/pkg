@@ -45,38 +45,54 @@ static void *_data = NULL;
 static void
 pipe_errno(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_errno.func);
+	char *e1 = json_escape(ev->e_errno.arg);
+	char *e2 = json_escape(strerror(ev->e_errno.no));
+
 	sb_printf(msg, "{ \"type\": \"ERROR\", "
 	    "\"data\": {"
 	    "\"msg\": \"%s(%s): %s\","
 	    "\"errno\": %d}}",
-	    json_escape(ev->e_errno.func),
-	    json_escape(ev->e_errno.arg),
-	    json_escape(strerror(ev->e_errno.no)),
+	    e0,
+	    e1,
+	    e2,
 	    ev->e_errno.no);
+	free(e0);
+	free(e1);
+	free(e2);
 }
 
 static void
 pipe_error(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_pkg_error.msg);
+
 	sb_printf(msg, "{ \"type\": \"ERROR\", "
 	    "\"data\": {\"msg\": \"%s\"}}",
-	    json_escape(ev->e_pkg_error.msg));
+	    e0);
+	free(e0);
 }
 
 static void
 pipe_notice(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_pkg_notice.msg);
+
 	sb_printf(msg, "{ \"type\": \"NOTICE\", "
 	    "\"data\": {\"msg\": \"%s\"}}",
-	    json_escape(ev->e_pkg_notice.msg));
+	    e0);
+	free(e0);
 }
 
 static void
 pipe_developer_mode(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_pkg_error.msg);
+
 	sb_printf(msg, "{ \"type\": \"ERROR\", "
 	    "\"data\": {\"msg\": \"DEVELOPER_MODE: %s\"}}",
-	    json_escape(ev->e_pkg_error.msg));
+	    e0);
+	free(e0);
 }
 
 static void
@@ -108,23 +124,29 @@ pipe_update_remove(struct pkg_event *ev, sb_t *msg)
 static void
 pipe_fetch_begin(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_fetching.url);
+
 	sb_printf(msg, "{ \"type\": \"INFO_FETCH_BEGIN\", "
 	    "\"data\": { "
 	    "\"url\": \"%s\" "
 	    "}}",
-	    json_escape(ev->e_fetching.url)
+	    e0
 	    );
+	free(e0);
 }
 
 static void
 pipe_fetch_finished(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_fetching.url);
+
 	sb_printf(msg, "{ \"type\": \"INFO_FETCH_FINISHED\", "
 	    "\"data\": { "
 	    "\"url\": \"%s\" "
 	    "}}",
-	    json_escape(ev->e_fetching.url)
+	    e0
 	    );
+	free(e0);
 }
 
 static void
@@ -356,6 +378,8 @@ pipe_newpkgversion(struct pkg_event *ev __unused, sb_t *msg)
 static void
 pipe_file_mismatch(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_file_mismatch.file->path);
+
 	sb_printf(msg, "{ \"type\": \"ERROR_FILE_MISMATCH\", "
 	    "\"data\": { "
 	    "\"pkgname\": \"%s\", "
@@ -364,12 +388,17 @@ pipe_file_mismatch(struct pkg_event *ev, sb_t *msg)
 	    "}}",
 	    ev->e_file_mismatch.pkg->name,
 	    ev->e_file_mismatch.pkg->version,
-	    json_escape(ev->e_file_mismatch.file->path));
+	    e0);
+	free(e0);
 }
 
 static void
 pipe_plugin_errno(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_plugin_errno.func);
+	char *e1 = json_escape(ev->e_plugin_errno.arg);
+	char *e2 = json_escape(strerror(ev->e_plugin_errno.no));
+
 	sb_printf(msg, "{ \"type\": \"ERROR_PLUGIN\", "
 	    "\"data\": {"
 	    "\"plugin\": \"%s\", "
@@ -377,34 +406,43 @@ pipe_plugin_errno(struct pkg_event *ev, sb_t *msg)
 	    "\"errno\": %d"
 	    "}}",
 	    pkg_plugin_get(ev->e_plugin_errno.plugin, PKG_PLUGIN_NAME),
-	    json_escape(ev->e_plugin_errno.func),
-	    json_escape(ev->e_plugin_errno.arg),
-	    json_escape(strerror(ev->e_plugin_errno.no)),
+	    e0,
+	    e1,
+	    e2,
 	    ev->e_plugin_errno.no);
+	free(e0);
+	free(e1);
+	free(e2);
 }
 
 static void
 pipe_plugin_error(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_plugin_error.msg);
+
 	sb_printf(msg, "{ \"type\": \"ERROR_PLUGIN\", "
 	    "\"data\": {"
 	    "\"plugin\": \"%s\", "
 	    "\"msg\": \"%s\""
 	    "}}",
 	    pkg_plugin_get(ev->e_plugin_error.plugin, PKG_PLUGIN_NAME),
-	    json_escape(ev->e_plugin_error.msg));
+	    e0);
+	free(e0);
 }
 
 static void
 pipe_plugin_info(struct pkg_event *ev, sb_t *msg)
 {
+	char *e0 = json_escape(ev->e_plugin_info.msg);
+
 	sb_printf(msg, "{ \"type\": \"INFO_PLUGIN\", "
 	    "\"data\": {"
 	    "\"plugin\": \"%s\", "
 	    "\"msg\": \"%s\""
 	    "}}",
 	    pkg_plugin_get(ev->e_plugin_info.plugin, PKG_PLUGIN_NAME),
-	    json_escape(ev->e_plugin_info.msg));
+	    e0);
+	free(e0);
 }
 
 static void
@@ -505,9 +543,11 @@ pipe_rc_script(struct pkg_event *ev, sb_t *msg)
 		break;
 	}
 
+	char *e0 = json_escape(ev->e_rc_script.name);
 	sb_printf(msg, "{ \"type\": \"INFO_RC_SCRIPT\", \"data\": { "
 	    "\"action\": \"%s\", \"name\": \"%s\" }}",
-	    action, json_escape(ev->e_rc_script.name));
+	    action, e0);
+	free(e0);
 }
 
 typedef void (*pipe_handler_fn)(struct pkg_event *ev, sb_t *msg);
