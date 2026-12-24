@@ -54,6 +54,35 @@
 
 extern struct pkg_ctx ctx;
 
+/*
+ * The packages of a file:// repository are used in place. Only when they are
+ * fetched (pkg fetch, pkg install -F, pkg upgrade -F), they are copied into
+ * the cache like the packages of any other repository, unless they are in the
+ * cache directory already.
+ */
+static bool
+pkg_repo_binary_in_place(struct pkg_repo *repo, struct pkg *pkg)
+{
+	char path[MAXPATHLEN], realpkg[MAXPATHLEN], realcache[MAXPATHLEN];
+	const char *packagesite;
+	size_t len;
+
+	packagesite = pkg_repo_url(repo);
+	if (strncasecmp(packagesite, "file:/", 6) != 0)
+		return (false);
+	if (!ctx.fetch_only)
+		return (true);
+
+	/* A missing package is reported as such by the in place code path */
+	snprintf(path, sizeof(path), "%s/%s", packagesite + 6, pkg->repopath);
+	if (realpath(path, realpkg) == NULL)
+		return (true);
+	if (realpath(ctx.cachedir, realcache) == NULL)
+		return (false);
+	len = strlen(realcache);
+	return (strncmp(realpkg, realcache, len) == 0 && realpkg[len] == '/');
+}
+
 int
 pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
 	char *dest, size_t destlen)
@@ -64,7 +93,7 @@ pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
 
 	packagesite = pkg_repo_url(repo);
 
-	if (strncmp(packagesite, "file:/", 6) == 0) {
+	if (pkg_repo_binary_in_place(repo, pkg)) {
 		snprintf(dest, destlen, "%s/%s", packagesite + 6,
 		    pkg->repopath);
 		return (EPKG_OK);
@@ -198,11 +227,11 @@ pkg_repo_binary_try_fetch(struct pkg_repo *repo, struct pkg *pkg,
 	}
 
 	/*
-	 * For a file:// repository the "cached" file is the repository's
-	 * own package file: it is never fetched, resumed or deleted, it
-	 * is only ever verified.
+	 * For a file:// repository used in place the "cached" file is the
+	 * repository's own package file: it is never fetched, resumed or
+	 * deleted, it is only ever verified.
 	 */
-	local_repo = !mirror && strncasecmp(packagesite, "file:/", 6) == 0;
+	local_repo = !mirror && pkg_repo_binary_in_place(repo, pkg);
 
 	if (mirror) {
 		const char *cachedir;
