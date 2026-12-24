@@ -40,7 +40,8 @@ tests_init \
 	create_from_plist_keyword_real_args \
 	create_from_plist_keyword_lua_actions \
 	create_from_plist_keyword_deprecated \
-	create_from_plist_keyword_override_prefix
+	create_from_plist_keyword_override_prefix \
+	create_from_installed_ignore_lists
 
 genmanifest() {
 	cat << EOF >> +MANIFEST
@@ -1120,4 +1121,20 @@ create_from_plist_with_variables_exact_match_body() {
 	atf_check \
 		-o inline:"/plipfile1\n" \
 		pkg info -F test-1.pkg -ql
+}
+
+create_from_installed_ignore_lists_body()
+{
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1
+	cat << EOF >> test.ucl
+shlibs_required_ignore: [ "libreq.so.1" ]
+shlibs_provided_ignore: [ "libprov.so.1" ]
+EOF
+	atf_check pkg create -M test.ucl
+	atf_check -o ignore pkg add ./test-1.pkg
+	mkdir out
+	atf_check -o ignore pkg create -o out test
+	atf_check -o save:manifest pkg info -R -F out/test-1.pkg
+	atf_check -o match:libreq.so.1 grep -A1 shlibs_required_ignore manifest
+	atf_check -o match:libprov.so.1 grep -A1 shlibs_provided_ignore manifest
 }
