@@ -428,28 +428,6 @@ event_cb_developer_mode(struct pkg_event *ev, int *debug __unused)
 }
 
 static int
-event_cb_update_add(struct pkg_event *ev, int *debug __unused)
-{
-	if (quiet || !isatty(STDOUT_FILENO))
-		return (0);
-	printf("\rPushing new entries %d/%d", ev->e_upd_add.done, ev->e_upd_add.total);
-	if (ev->e_upd_add.total == ev->e_upd_add.done)
-	        putchar('\n');
-	return (0);
-}
-
-static int
-event_cb_update_remove(struct pkg_event *ev, int *debug __unused)
-{
-	if (quiet || !isatty(STDOUT_FILENO))
-		return (0);
-	printf("\rRemoving entries %d/%d", ev->e_upd_remove.done, ev->e_upd_remove.total);
-	if (ev->e_upd_remove.total == ev->e_upd_remove.done)
-		putchar('\n');
-	return (0);
-}
-
-static int
 event_cb_fetch_begin(struct pkg_event *ev, int *debug __unused)
 {
 	const char *filename, *tmp;
@@ -568,29 +546,6 @@ event_cb_integritycheck_finished(struct pkg_event *ev, int *debug __unused)
 }
 
 static int
-event_cb_integritycheck_conflict(struct pkg_event *ev, int *debug)
-{
-	struct pkg_event_conflict *cur_conflict;
-
-	if (*debug == 0)
-		return (0);
-	printf("\nConflict found on path %s between %s and ",
-	    ev->e_integrity_conflict.pkg_path,
-	    ev->e_integrity_conflict.pkg_uid);
-	cur_conflict = ev->e_integrity_conflict.conflicts;
-	while (cur_conflict) {
-		if (cur_conflict->next)
-			printf("%s, ", cur_conflict->uid);
-		else
-			printf("%s", cur_conflict->uid);
-
-		cur_conflict = cur_conflict->next;
-	}
-	printf("\n");
-	return (0);
-}
-
-static int
 event_cb_deinstall_begin(struct pkg_event *ev, int *debug __unused)
 {
 	struct pkg *pkg;
@@ -676,20 +631,6 @@ event_cb_locked(struct pkg_event *ev, int *debug __unused)
 }
 
 static int
-event_cb_required(struct pkg_event *ev, int *debug __unused)
-{
-	struct pkg *pkg;
-
-	pkg = ev->e_required.pkg;
-	pkg_printf("\n%n-%v is required by: %r%{%rn-%rv%| %}", pkg, pkg, pkg);
-	if (ev->e_required.force == 1)
-		fprintf(stderr, ", deleting anyway\n");
-	else
-		fprintf(stderr, "\n");
-	return (0);
-}
-
-static int
 event_cb_already_installed(struct pkg_event *ev, int *debug __unused)
 {
 	struct pkg *pkg;
@@ -703,27 +644,10 @@ event_cb_already_installed(struct pkg_event *ev, int *debug __unused)
 }
 
 static int
-event_cb_not_found(struct pkg_event *ev, int *debug __unused)
-{
-	printf("Package '%s' was not found in "
-	    "the repositories\n", ev->e_not_found.pkg_name);
-	return (0);
-}
-
-static int
 event_cb_missing_dep(struct pkg_event *ev, int *debug __unused)
 {
 	warnx("Missing dependency '%s'",
 	    pkg_dep_name(ev->e_missing_dep.dep));
-	return (0);
-}
-
-static int
-event_cb_noremotedb(struct pkg_event *ev, int *debug __unused)
-{
-	fprintf(stderr, "Unable to open remote database \"%s\". "
-	    "Try running '%s update' first.\n", ev->e_remotedb.repo,
-	    getprogname());
 	return (0);
 }
 
@@ -852,13 +776,6 @@ event_cb_query_yesno(struct pkg_event *ev, int *debug __unused)
 }
 
 static int
-event_cb_query_select(struct pkg_event *ev, int *debug __unused)
-{
-	return query_select(ev->e_query_select.msg, ev->e_query_select.items,
-		ev->e_query_select.ncnt, ev->e_query_select.deft);
-}
-
-static int
 event_cb_sandbox_call(struct pkg_event *ev, int *debug __unused)
 {
 	return (pkg_handle_sandboxed_call(ev->e_sandbox_call.call,
@@ -887,20 +804,6 @@ event_cb_progress_tick(struct pkg_event *ev, int *debug __unused)
 {
 	progressbar_tick(ev->e_progress_tick.current,
 	    ev->e_progress_tick.total);
-	return (0);
-}
-
-static int
-event_cb_backup(struct pkg_event *ev __unused, int *debug __unused)
-{
-	sb_printf(&msg_buf, "Backing up");
-	return (0);
-}
-
-static int
-event_cb_restore(struct pkg_event *ev __unused, int *debug __unused)
-{
-	sb_printf(&msg_buf, "Restoring");
 	return (0);
 }
 
@@ -1028,37 +931,28 @@ static const event_handler_fn event_handlers[PKG_EVENT_LAST] = {
 	[PKG_EVENT_ADD_DEPS_FINISHED]            = event_cb_add_deps_finished,
 	[PKG_EVENT_FETCH_BEGIN]                  = event_cb_fetch_begin,
 	[PKG_EVENT_FETCH_FINISHED]               = event_cb_fetch_finished,
-	[PKG_EVENT_UPDATE_ADD]                   = event_cb_update_add,
-	[PKG_EVENT_UPDATE_REMOVE]                = event_cb_update_remove,
 	[PKG_EVENT_INTEGRITYCHECK_BEGIN]         = event_cb_integritycheck_begin,
 	[PKG_EVENT_INTEGRITYCHECK_FINISHED]      = event_cb_integritycheck_finished,
-	[PKG_EVENT_INTEGRITYCHECK_CONFLICT]      = event_cb_integritycheck_conflict,
 	[PKG_EVENT_NEWPKGVERSION]                = event_cb_newpkgversion,
 	[PKG_EVENT_NOTICE]                       = event_cb_notice,
 	[PKG_EVENT_DEBUG]                        = event_cb_debug,
 	[PKG_EVENT_INCREMENTAL_UPDATE]           = event_cb_incremental_update,
 	[PKG_EVENT_QUERY_YESNO]                  = event_cb_query_yesno,
-	[PKG_EVENT_QUERY_SELECT]                 = event_cb_query_select,
 	[PKG_EVENT_SANDBOX_CALL]                 = event_cb_sandbox_call,
 	[PKG_EVENT_SANDBOX_GET_STRING]           = event_cb_sandbox_get_string,
 	[PKG_EVENT_PROGRESS_START]               = event_cb_progress_start,
 	[PKG_EVENT_PROGRESS_TICK]                = event_cb_progress_tick,
-	[PKG_EVENT_BACKUP]                       = event_cb_backup,
-	[PKG_EVENT_RESTORE]                      = event_cb_restore,
 	[PKG_EVENT_ERROR]                        = event_cb_error,
 	[PKG_EVENT_ERRNO]                        = event_cb_errno,
 	[PKG_EVENT_ALREADY_INSTALLED]            = event_cb_already_installed,
 	[PKG_EVENT_LOCKED]                       = event_cb_locked,
-	[PKG_EVENT_REQUIRED]                     = event_cb_required,
 	[PKG_EVENT_MISSING_DEP]                  = event_cb_missing_dep,
-	[PKG_EVENT_NOREMOTEDB]                   = event_cb_noremotedb,
 	[PKG_EVENT_NOLOCALDB]                    = event_cb_nolocaldb,
 	[PKG_EVENT_FILE_MISMATCH]                = event_cb_file_mismatch,
 	[PKG_EVENT_DEVELOPER_MODE]               = event_cb_developer_mode,
 	[PKG_EVENT_PLUGIN_ERRNO]                 = event_cb_plugin_errno,
 	[PKG_EVENT_PLUGIN_ERROR]                 = event_cb_plugin_error,
 	[PKG_EVENT_PLUGIN_INFO]                  = event_cb_plugin_info,
-	[PKG_EVENT_NOT_FOUND]                    = event_cb_not_found,
 	[PKG_EVENT_NEW_ACTION]                   = event_cb_new_action,
 	[PKG_EVENT_MESSAGE]                      = event_cb_message,
 	[PKG_EVENT_FILE_MISSING]                 = event_cb_file_missing,

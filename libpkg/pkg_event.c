@@ -96,32 +96,6 @@ pipe_developer_mode(struct pkg_event *ev, sb_t *msg)
 }
 
 static void
-pipe_update_add(struct pkg_event *ev, sb_t *msg)
-{
-	sb_printf(msg, "{ \"type\": \"INFO_UPDATE_ADD\", "
-	    "\"data\": { "
-	    "\"fetched\": %d, "
-	    "\"total\": %d"
-	    "}}",
-	    ev->e_upd_add.done,
-	    ev->e_upd_add.total
-	    );
-}
-
-static void
-pipe_update_remove(struct pkg_event *ev, sb_t *msg)
-{
-	sb_printf(msg, "{ \"type\": \"INFO_UPDATE_REMOVE\", "
-	    "\"data\": { "
-	    "\"fetched\": %d, "
-	    "\"total\": %d"
-	    "}}",
-	    ev->e_upd_remove.done,
-	    ev->e_upd_remove.total
-	    );
-}
-
-static void
 pipe_fetch_begin(struct pkg_event *ev, sb_t *msg)
 {
 	char *e0 = json_escape(ev->e_fetching.url);
@@ -207,34 +181,6 @@ pipe_integritycheck_begin(struct pkg_event *ev __unused, sb_t *msg)
 }
 
 static void
-pipe_integritycheck_conflict(struct pkg_event *ev, sb_t *msg)
-{
-	struct pkg_event_conflict *cur_conflict;
-
-	sb_printf(msg, "{ \"type\": \"INFO_INTEGRITYCHECK_CONFLICT\","
-		"\"data\": { "
-		"\"pkguid\": \"%s\", "
-		"\"pkgpath\": \"%s\", "
-		"\"conflicts\": [",
-		ev->e_integrity_conflict.pkg_uid,
-		ev->e_integrity_conflict.pkg_path);
-	cur_conflict = ev->e_integrity_conflict.conflicts;
-	while (cur_conflict != NULL) {
-		if (cur_conflict->next != NULL) {
-			sb_printf(msg, "{\"uid\":\"%s\"},",
-					cur_conflict->uid);
-		}
-		else {
-			sb_printf(msg, "{\"uid\":\"%s\"}",
-					cur_conflict->uid);
-			break;
-		}
-		cur_conflict = cur_conflict->next;
-	}
-	sb_cat(msg, "]}}");
-}
-
-static void
 pipe_integritycheck_finished(struct pkg_event *ev, sb_t *msg)
 {
 	sb_printf(msg, "{ \"type\": \"INFO_INTEGRITYCHECK_FINISHED\", "
@@ -307,29 +253,6 @@ pipe_locked(struct pkg_event *ev, sb_t *msg)
 }
 
 static void
-pipe_required(struct pkg_event *ev, sb_t *msg)
-{
-	struct pkg_dep *dep = NULL;
-
-	sb_printf(msg, "{ \"type\": \"ERROR_REQUIRED\", "
-	    "\"data\": { "
-	    "\"pkgname\": \"%s\", "
-	    "\"pkgversion\": \"%s\", "
-	    "\"force\": %s, "
-	    "\"required_by\": [",
-	    ev->e_required.pkg->name,
-	    ev->e_required.pkg->version,
-	    ev->e_required.force == 1 ? "true": "false");
-	while (pkg_rdeps(ev->e_required.pkg, &dep) == EPKG_OK)
-		sb_printf(msg, "{ \"pkgname\": \"%s\", "
-		    "\"pkgversion\": \"%s\" }, ",
-		    dep->name, dep->version);
-	;
-	;
-	sb_cat(msg, "]}}");
-}
-
-static void
 pipe_already_installed(struct pkg_event *ev, sb_t *msg)
 {
 	sb_printf(msg, "{ \"type\": \"ERROR_ALREADY_INSTALLED\", "
@@ -351,16 +274,6 @@ pipe_missing_dep(struct pkg_event *ev, sb_t *msg)
 	    "}}" ,
 	    ev->e_missing_dep.dep->name,
 	    ev->e_missing_dep.dep->version);
-}
-
-static void
-pipe_noremotedb(struct pkg_event *ev, sb_t *msg)
-{
-	sb_printf(msg, "{ \"type\": \"ERROR_NOREMOTEDB\", "
-	    "\"data\": { "
-	    "\"url\": \"%s\" "
-	    "}}" ,
-	    ev->e_remotedb.repo);
 }
 
 static void
@@ -468,29 +381,6 @@ pipe_query_yesno(struct pkg_event *ev, sb_t *msg)
 }
 
 static void
-pipe_query_select(struct pkg_event *ev, sb_t *msg)
-{
-	int i;
-
-	sb_printf(msg, "{ \"type\": \"QUERY_SELECT\", "
-	    "\"data\": {"
-		"\"msg\": \"%s\","
-		"\"ncnt\": \"%d\","
-		"\"default\": \"%d\","
-		"\"items\": ["
-		, ev->e_query_select.msg,
-		ev->e_query_select.ncnt,
-		ev->e_query_select.deft);
-	for (i = 0; i < ev->e_query_select.ncnt - 1; i++)
-	{
-		sb_printf(msg, "{ \"text\": \"%s\" },",
-			ev->e_query_select.items[i]);
-	}
-	sb_printf(msg, "{ \"text\": \"%s\" } ] }}",
-		ev->e_query_select.items[i]);
-}
-
-static void
 pipe_progress_start(struct pkg_event *ev __unused, sb_t *msg)
 {
 	sb_cat(msg, "{ \"type\": \"INFO_PROGRESS_START\", \"data\": {}}");
@@ -563,25 +453,19 @@ static const pipe_handler_fn pipe_handlers[PKG_EVENT_LAST] = {
 	[PKG_EVENT_EXTRACT_FINISHED] = pipe_extract_finished,
 	[PKG_EVENT_FETCH_BEGIN] = pipe_fetch_begin,
 	[PKG_EVENT_FETCH_FINISHED] = pipe_fetch_finished,
-	[PKG_EVENT_UPDATE_ADD] = pipe_update_add,
-	[PKG_EVENT_UPDATE_REMOVE] = pipe_update_remove,
 	[PKG_EVENT_INTEGRITYCHECK_BEGIN] = pipe_integritycheck_begin,
 	[PKG_EVENT_INTEGRITYCHECK_FINISHED] = pipe_integritycheck_finished,
-	[PKG_EVENT_INTEGRITYCHECK_CONFLICT] = pipe_integritycheck_conflict,
 	[PKG_EVENT_NEWPKGVERSION] = pipe_newpkgversion,
 	[PKG_EVENT_NOTICE] = pipe_notice,
 	[PKG_EVENT_INCREMENTAL_UPDATE] = pipe_incremental_update,
 	[PKG_EVENT_QUERY_YESNO] = pipe_query_yesno,
-	[PKG_EVENT_QUERY_SELECT] = pipe_query_select,
 	[PKG_EVENT_PROGRESS_START] = pipe_progress_start,
 	[PKG_EVENT_PROGRESS_TICK] = pipe_progress_tick,
 	[PKG_EVENT_ERROR] = pipe_error,
 	[PKG_EVENT_ERRNO] = pipe_errno,
 	[PKG_EVENT_ALREADY_INSTALLED] = pipe_already_installed,
 	[PKG_EVENT_LOCKED] = pipe_locked,
-	[PKG_EVENT_REQUIRED] = pipe_required,
 	[PKG_EVENT_MISSING_DEP] = pipe_missing_dep,
-	[PKG_EVENT_NOREMOTEDB] = pipe_noremotedb,
 	[PKG_EVENT_NOLOCALDB] = pipe_nolocaldb,
 	[PKG_EVENT_FILE_MISMATCH] = pipe_file_mismatch,
 	[PKG_EVENT_DEVELOPER_MODE] = pipe_developer_mode,
@@ -747,30 +631,6 @@ pkg_emit_pkg_fetch_begin(struct pkg *p)
 	pkg_emit_event(&ev);
 }
 
-void
-pkg_emit_update_remove(int total, int done)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_UPDATE_REMOVE;
-	ev.e_upd_remove.total = total;
-	ev.e_upd_remove.done = done;
-
-	pkg_emit_event(&ev);
-}
-
-
-void
-pkg_emit_update_add(int total, int done)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_UPDATE_ADD;
-	ev.e_upd_add.total = total;
-	ev.e_upd_add.done = done;
-
-	pkg_emit_event(&ev);
-}
 
 void
 pkg_emit_install_begin(struct pkg *p)
@@ -888,19 +748,6 @@ pkg_emit_integritycheck_finished(int conflicting)
 }
 
 void
-pkg_emit_integritycheck_conflict(const char *uid,
-	const char *path, struct pkg_event_conflict *conflicts)
-{
-	struct pkg_event ev;
-	ev.type = PKG_EVENT_INTEGRITYCHECK_CONFLICT;
-	ev.e_integrity_conflict.pkg_uid = uid;
-	ev.e_integrity_conflict.pkg_path = path;
-	ev.e_integrity_conflict.conflicts = conflicts;
-
-	pkg_emit_event(&ev);
-}
-
-void
 pkg_emit_deinstall_begin(struct pkg *p)
 {
 	struct pkg_event ev;
@@ -996,33 +843,10 @@ pkg_emit_locked(struct pkg *p, const char *version)
 }
 
 void
-pkg_emit_required(struct pkg *p, int force)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_REQUIRED;
-	ev.e_required.pkg = p;
-	ev.e_required.force = force;
-
-	pkg_emit_event(&ev);
-}
-
-void
 pkg_emit_nolocaldb(void)
 {
 	struct pkg_event ev;
 	ev.type = PKG_EVENT_NOLOCALDB;
-
-	pkg_emit_event(&ev);
-}
-
-void
-pkg_emit_noremotedb(const char *repo)
-{
-	struct pkg_event ev;
-	ev.type = PKG_EVENT_NOREMOTEDB;
-
-	ev.e_remotedb.repo = repo;
 
 	pkg_emit_event(&ev);
 }
@@ -1180,17 +1004,6 @@ pkg_plugin_info(struct pkg_plugin *p, const char *fmt, ...)
 }
 
 void
-pkg_emit_package_not_found(const char *p)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_NOT_FOUND;
-	ev.e_not_found.pkg_name = p;
-
-	pkg_emit_event(&ev);
-}
-
-void
 pkg_emit_incremental_update_begin(const char *reponame)
 {
 	struct pkg_event ev;
@@ -1226,22 +1039,6 @@ pkg_emit_query_yesno(bool deft, const char *msg)
 
 	ret = pkg_emit_event(&ev);
 	return (ret ? true : false);
-}
-
-int
-pkg_emit_query_select(const char *msg, const char **items, int ncnt, int deft)
-{
-	struct pkg_event ev;
-	int ret;
-
-	ev.type = PKG_EVENT_QUERY_SELECT;
-	ev.e_query_select.msg = msg;
-	ev.e_query_select.items = items;
-	ev.e_query_select.ncnt = ncnt;
-	ev.e_query_select.deft = deft;
-
-	ret = pkg_emit_event(&ev);
-	return ret;
 }
 
 int
@@ -1333,26 +1130,6 @@ pkg_dbg(uint64_t flags, int level, const char *fmt, ...)
 	free(nfmt);
 }
 
-
-void
-pkg_emit_backup(void)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_BACKUP;
-
-	pkg_emit_event(&ev);
-}
-
-void
-pkg_emit_restore(void)
-{
-	struct pkg_event ev;
-
-	ev.type = PKG_EVENT_RESTORE;
-
-	pkg_emit_event(&ev);
-}
 
 void
 pkg_emit_progress_start(const char *fmt, ...)
