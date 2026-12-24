@@ -263,7 +263,7 @@ config_file_missing_body() {
 # with a root directory
 config_file_relative_rootdir_body() {
 	mkdir root
-	echo 'NAMESERVER = "192.0.2.1";' > pkg.conf
-	atf_check -o inline:"192.0.2.1\n" \
-		pkg -C pkg.conf -r ${TMPDIR}/root config nameserver
+	echo 'HTTP_USER_AGENT = "relative-test";' > pkg.conf
+	atf_check -o inline:"relative-test\n" \
+		pkg -C pkg.conf -r ${TMPDIR}/root config http_user_agent
 }
