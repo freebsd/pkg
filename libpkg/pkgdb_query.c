@@ -417,7 +417,7 @@ pkgdb_repo_shlib_provide(struct pkgdb *db, const char *require, c_charv_t *repos
 
 	vec_foreach(db->repos, i) {
 		if (consider_this_repo(repos, db->repos.d[i]->name)) {
-			if (db->repos.d[i]->ops->shlib_required != NULL) {
+			if (db->repos.d[i]->ops->shlib_provided != NULL) {
 				rit = db->repos.d[i]->ops->shlib_provided(db->repos.d[i], require);
 				if (rit != NULL)
 					pkgdb_it_repo_attach(it, rit);
@@ -459,7 +459,7 @@ pkgdb_repo_provide(struct pkgdb *db, const char *require, c_charv_t *repo)
 
 	vec_foreach(db->repos, i) {
 		if (consider_this_repo(repo, db->repos.d[i]->name)) {
-			if (db->repos.d[i]->ops->required != NULL) {
+			if (db->repos.d[i]->ops->provided != NULL) {
 				rit = db->repos.d[i]->ops->provided(db->repos.d[i], require);
 				if (rit != NULL)
 					pkgdb_it_repo_attach(it, rit);
