@@ -39,6 +39,7 @@
 #include <xmalloc.h>
 
 #include "pkgcli.h"
+#include "githash.h"
 
 /* Used to define why do we show usage message to a user */
 enum pkg_usage_reason {

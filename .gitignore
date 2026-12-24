@@ -75,6 +75,7 @@ scripts/sbin/pkg2ng
 /libpkg/repo/binary/Makefile
 /libpkg/repo/pkg_repos.h
 /libpkg/mergelib_script
+/githash.h
 /pkg_config.h
 /pkg_config.h.in
 /scripts/Makefile
