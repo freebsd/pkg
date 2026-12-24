@@ -2322,9 +2322,11 @@ pkg_jobs_find_moved_config_files(struct pkg_jobs *j)
 
 			if ((it = pkgdb_query_which(j->db, path, false)) == NULL)
 				continue;
-			if (pkgdb_it_next(it, &owner,
-			    PKG_LOAD_BASIC|PKG_LOAD_FILES) == EPKG_OK &&
+			/* Only load the files of an owner that changes. */
+			if (pkgdb_it_next(it, &owner, PKG_LOAD_BASIC) == EPKG_OK &&
 			    !STREQ(owner->name, p->name) &&
+			    pkgdb_ensure_loaded(j->db, owner,
+			    PKG_LOAD_FILES) == EPKG_OK &&
 			    (cf = pkg_get_config_file(owner, path)) != NULL &&
 			    cf->content != NULL) {
 				pkg_debug(1, "%s takes the configuration file "
