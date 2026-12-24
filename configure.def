@@ -67,20 +67,6 @@ _libversion=$(get_define LIBVERSION)
 _libsoext=$(printf "$_soextver" "$_libversion")
 define LIBSOEXT "$_libsoext"
 
-# Git hash
-define GITHASH ""
-if cc_check_progs git 2>/dev/null && [ -e "$_srcdir/.git" ]; then
-	_gitrev=$(git -C "$_srcdir" rev-parse --short HEAD 2>/dev/null) || true
-	_gitdirty=$(git -C "$_srcdir" diff-index -m --name-only HEAD 2>/dev/null) || true
-	if [ -n "$_gitrev" ]; then
-		if [ -n "$_gitdirty" ]; then
-			define GITHASH "-${_gitrev}-dirty"
-		else
-			define GITHASH "-${_gitrev}"
-		fi
-	fi
-fi
-
 _host=$(get_define host)
 
 # The major version of the OS pkg is built for.  It is taken from the

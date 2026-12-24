@@ -47,7 +47,6 @@ LOCAL_CFLAGS=	-I$(top_srcdir)/compat \
 		-I$(top_builddir)/ \
 		-I$(top_srcdir)/libpkg \
 		-I$(top_builddir)/libpkg \
-		-DGITHASH=\"@GITHASH@\" \
 		-DHAVE_CONFIG_H \
 		-Werror=switch
 LIBPKGFLAT=	-L$(top_builddir)/libpkg -lpkg_flat
@@ -131,3 +130,34 @@ install-static: pkg-static
 ${OBJS}: $(top_builddir)/pkg_config.h
 
 $(PROG): $(top_builddir)/libpkg/libpkg_flat.a
+
+# Compute the git hash at build time so the version string always reflects
+# the tree the binary is built from.  The cmp gate keeps the header stable
+# across rebuilds that do not change the hash, so only main.o is recompiled
+# when it does.
+GITHASH_HDR= $(top_builddir)/githash.h
+
+.PHONY: $(GITHASH_HDR)
+
+$(GITHASH_HDR):
+	@{ \
+	h=; \
+	if command -v git >/dev/null 2>&1 && [ -e $(top_srcdir)/.git ]; then \
+		h=$$(git -C $(top_srcdir) rev-parse --short HEAD 2>/dev/null) || h=; \
+		if [ -n "$$h" ]; then \
+			if [ -n "$$(git -C $(top_srcdir) diff-index -m --name-only HEAD 2>/dev/null)" ]; then \
+				h="$$h-dirty"; \
+			fi; \
+			h="-$$h"; \
+		fi; \
+	fi; \
+	printf '#ifndef _GITHASH_H_\n#define _GITHASH_H_\n#define GITHASH "%s"\n#endif /* _GITHASH_H_ */\n' "$$h" > $(GITHASH_HDR).tmp; \
+	if cmp -s $(GITHASH_HDR).tmp $(GITHASH_HDR) 2>/dev/null; then \
+		rm -f $(GITHASH_HDR).tmp; \
+	else \
+		mv $(GITHASH_HDR).tmp $(GITHASH_HDR); \
+	fi; \
+	}
+
+all: $(GITHASH_HDR)
+main.o: $(GITHASH_HDR)
