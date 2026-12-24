@@ -10,7 +10,8 @@ tests_init \
 	query_empty_provides_requires \
 	query_provides_requires \
 	query_purely_multiline_no_spurious \
-	query_deps_follow_upgrade
+	query_deps_follow_upgrade \
+	query_inline_iteration
 
 query_body() {
 	touch plop
@@ -507,4 +508,24 @@ EOF
 	atf_check -o ignore pkg -o REPOS_DIR=/dev/null install -y ./foo-2.pkg
 	atf_check -o inline:"foo cat/foo 2\n" pkg query "%dn %do %dv" bar
 	atf_check -o inline:"bar\n" pkg query -e "%dv == 2" %n
+}
+
+query_inline_iteration_body() {
+	touch a b
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg withfiles withfiles 1
+	cat >> withfiles.ucl << EOF
+files: {
+	${TMPDIR}/a: "",
+	${TMPDIR}/b: "",
+}
+EOF
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg nofiles nofiles 1
+	atf_check -o ignore pkg register -M withfiles.ucl
+	atf_check -o ignore pkg register -M nofiles.ucl
+
+	atf_check -o inline:"${TMPDIR}/a,${TMPDIR}/b\n" \
+		pkg query '%F%{%Fn%|,%}' withfiles
+	# A package without files prints an empty line
+	atf_check -o inline:"\n" \
+		pkg query '%F%{%Fn%|,%}' nofiles
 }

@@ -3137,7 +3137,8 @@ pkg_fprintf_pkg(FILE * restrict stream, const char * restrict format,
 	sb_t buf = sb_init();
 	int count = -1;
 
-	if (pkg_sb_printf_set(&buf, format, pkg) > 0)
+	pkg_sb_printf_set(&buf, format, pkg);
+	if (buf.len > 0)
 		count = fprintf(stream, "%s", buf.d);
 	sb_fini(&buf);
 
