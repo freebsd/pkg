@@ -84,7 +84,6 @@ static int add_deps_depth;
 static vec_t(struct cleanup *) cleanup_list = vec_init();
 static bool signal_handler_installed = false;
 static size_t nbactions = 0;
-static size_t nbdigits = 0;
 static size_t nbdone = 0;
 
 /* units for format_size */
@@ -157,6 +156,7 @@ void
 job_status_begin(sb_t *msg)
 {
 	int n;
+	size_t total = 0;
 
 	sb_reset(msg);
 #ifdef HAVE_LIBJAIL
@@ -192,11 +192,18 @@ job_status_begin(sb_t *msg)
 		sb_printf(msg, "`-- ");
 	}
 
-	if ((nbtodl > 0 || nbactions > 0) && nbdone > 0) {
-		if (nbdigits == 0)
-			nbdigits = count_digits(nbtodl ? nbtodl : nbactions);
-		sb_printf(msg, "[%*zu/%zu] ", (int)nbdigits, nbdone, (nbtodl) ? nbtodl : nbactions);
+	if (nbtodl > 0) {
+		total = nbtodl;
 	}
+	else if (nbactions > 0) {
+		total = nbactions;
+	}
+
+	if (total > 0 && nbdone > 0) {
+		size_t nbdigits = count_digits(total);
+		sb_printf(msg, "[%*zu/%zu] ", (int)nbdigits, nbdone, total);
+	}
+
 	if (nbtodl > 0 && (size_t)nbtodl == nbdone) {
 		nbtodl = 0;
 		nbdone = 0;
@@ -908,7 +915,6 @@ static int
 event_cb_new_action(struct pkg_event *ev, int *debug __unused)
 {
 	nbactions = ev->e_action.total;
-	nbdigits = 0;
 	nbdone = ev->e_action.current;
 	return (0);
 }
