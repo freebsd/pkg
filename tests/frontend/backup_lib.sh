@@ -14,7 +14,8 @@ tests_init \
 	rootdir_check_integrity \
 	rootdir_slash_override_path \
 	re_upgrade_file_cleanup \
-	autoremove
+	autoremove \
+	ignore_lists
 
 basic_body() {
 	atf_skip_on Darwin The macOS linker uses different flags
@@ -927,4 +928,49 @@ EOF
 	    pkg -r ${TMPDIR}/target autoremove -y
 	atf_check -o ignore -s exit:1 \
 	    pkg -r ${TMPDIR}/target info -q foo-backup-libfoo.so.1
+}
+
+# The backup package keeps the ignore lists of the original package
+ignore_lists_body()
+{
+	atf_skip_on Darwin The macOS linker uses different flags
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1"
+	cat << EOF >> test.ucl
+shlibs_required_ignore: [ "libreq.so.1" ]
+shlibs_provided_ignore: [ "libprov.so.1" ]
+files: {
+	${TMPDIR}/libempty.so.1: "",
+}
+EOF
+	mkdir ${TMPDIR}/target
+	touch empty.c
+	cc -shared -Wl,-soname=libempty.so.1 empty.c -o libempty.so.1
+	atf_check pkg create -M test.ucl
+	atf_check \
+	    pkg -o REPOS_DIR=/dev/null -r ${TMPDIR}/target \
+	        install -qfy ${TMPDIR}/test-1.pkg
+
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "2"
+	atf_check pkg create -M test.ucl
+	rm test-1.pkg
+	atf_check -o ignore pkg repo .
+	mkdir reposconf
+	cat <<EOF >> reposconf/repo.conf
+local: {
+	url: file:///${TMPDIR},
+	enabled: true
+}
+EOF
+	atf_check -o ignore \
+	    pkg -o BACKUP_LIBRARY_PATH=/back/ -o BACKUP_LIBRARIES=true \
+	        -o REPOS_DIR=${TMPDIR}/reposconf -r ${TMPDIR}/target \
+	        upgrade -y
+	atf_check -o inline:"libprov.so.1|libreq.so.1\n" sh -c \
+	    "echo \"SELECT pi.name, ri.name FROM packages p \
+JOIN pkg_shlibs_provided_ignore ps ON ps.package_id = p.id \
+JOIN shlibs pi ON pi.id = ps.shlib_id \
+JOIN pkg_shlibs_required_ignore rs ON rs.package_id = p.id \
+JOIN shlibs ri ON ri.id = rs.shlib_id \
+WHERE p.name = 'test-backup-libempty.so.1';\" | \
+	    pkg -r ${TMPDIR}/target shell"
 }

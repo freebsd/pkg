@@ -631,7 +631,7 @@ pkgdb_load_shlib_required_ignore(sqlite3 *sqlite, struct pkg *pkg)
 
 	assert(pkg != NULL);
 
-	return (load_val(sqlite, pkg, sql, PKG_LOAD_SHLIBS_REQUIRED,
+	return (load_val(sqlite, pkg, sql, PKG_LOAD_SHLIBS_REQUIRED_IGNORE,
 	    addshlib_required_ignore_raw, PKG_ATTR_SHLIBS_REQUIRED_IGNORE));
 }
 

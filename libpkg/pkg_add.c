@@ -1991,6 +1991,17 @@ pkg_add_common(struct pkgdb *db, const char *path, int fd, unsigned flags,
 	}
 
 	/*
+	 * A library backup copies the ignore lists of the old version, load
+	 * them while the old version is still registered.
+	 */
+	if (local != NULL && ctx.backup_libraries &&
+	    pkgdb_ensure_loaded(db, local, PKG_LOAD_SHLIBS_REQUIRED_IGNORE |
+	    PKG_LOAD_SHLIBS_PROVIDED_IGNORE) != EPKG_OK) {
+		retcode = EPKG_FATAL;
+		goto cleanup;
+	}
+
+	/*
 	 * Register the package before installing it in case there are problems
 	 * that could be caught here.
 	 */
