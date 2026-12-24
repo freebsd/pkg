@@ -74,6 +74,9 @@ pkg_repo_binary_init_update(struct pkg_repo *repo)
 
 	sqlite = PRIV_GET(repo);
 
+	if (pkg_repo_binary_init_prstatements(sqlite) != EPKG_OK)
+		return (EPKG_FATAL);
+
 	if(sqlite3_exec(sqlite, update_check_sql, NULL, NULL, NULL) == SQLITE_OK) {
 		pkg_emit_notice("Previous update has not been finished, restart it");
 		return (EPKG_END);
@@ -942,6 +945,7 @@ cleanup:
 		unlink(path);
 		free(path);
 	}
+	pkg_repo_binary_finalize_prstatements();
 	pkg_unregister_cleanup_callback(rollback_repo, (void *)name);
 	if (f != NULL)
 		fclose(f);

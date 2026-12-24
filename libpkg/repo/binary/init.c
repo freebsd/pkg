@@ -334,10 +334,6 @@ pkg_repo_binary_init(struct pkg_repo *repo)
 
 	pkgdb_sqlcmd_init(sqlite, NULL, NULL);
 
-	retcode = pkg_repo_binary_init_prstatements(sqlite);
-	if (retcode != EPKG_OK)
-		return (retcode);
-
 	repo->priv = sqlite;
 
 	return (EPKG_OK);
@@ -357,7 +353,6 @@ pkg_repo_binary_close(struct pkg_repo *repo, bool commit)
 			retcode = EPKG_FATAL;
 	}
 
-	pkg_repo_binary_finalize_prstatements();
 	sqlite3_close(sqlite);
 
 	repo->priv = NULL;
