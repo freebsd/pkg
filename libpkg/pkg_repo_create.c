@@ -467,6 +467,7 @@ pkg_repo_create_free(struct pkg_repo_create *prc)
 	if (prc->ofd != -1)
 		close(prc->ofd);
 	ucl_object_unref(prc->groups);
+	ucl_object_unref(prc->extra);
 	free(prc);
 }
 
@@ -646,6 +647,25 @@ void
 pkg_repo_create_set_metafile(struct pkg_repo_create *prc, const char *metafile)
 {
 	prc->metafile = metafile;
+}
+
+int
+pkg_repo_create_add_extra(struct pkg_repo_create *prc, const char *name,
+    const char *value)
+{
+	/* No uppercase: the keys of a meta are lowercased when it is loaded */
+	if (name[0] == '\0' || name[strspn(name,
+	    "abcdefghijklmnopqrstuvwxyz0123456789_-")] != '\0') {
+		pkg_emit_error("invalid name for an extra field: '%s'", name);
+		return (EPKG_FATAL);
+	}
+
+	if (prc->extra == NULL)
+		prc->extra = ucl_object_typed_new(UCL_OBJECT);
+	ucl_object_replace_key(prc->extra, ucl_object_fromstring(value), name,
+	    0, true);
+
+	return (EPKG_OK);
 }
 
 void
@@ -904,6 +924,8 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	int retcode = EPKG_FATAL;
 	bool ships_filelist;
 	ucl_object_t *meta_dump;
+	const ucl_object_t *field;
+	ucl_object_iter_t it = NULL;
 	char *repopath[2];
 
 	if (prc->outdir == NULL)
@@ -950,6 +972,11 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 	} else {
 		prc->meta = pkg_repo_meta_default();
 	}
+	if (prc->extra != NULL && prc->meta->extra_fields == NULL)
+		prc->meta->extra_fields = ucl_object_typed_new(UCL_OBJECT);
+	while ((field = ucl_object_iterate(prc->extra, &it, true)) != NULL)
+		ucl_object_replace_key(prc->meta->extra_fields,
+		    ucl_object_copy(field), ucl_object_key(field), 0, true);
 	prc->meta->repopath = path;
 	prc->meta->hash = prc->hash;
 	prc->meta->hash_symlink = prc->hash_symlink;

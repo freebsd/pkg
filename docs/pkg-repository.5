@@ -15,7 +15,7 @@
 .\"     @(#)pkg-repository.5
 .\" $FreeBSD$
 .\"
-.Dd May 28, 2026
+.Dd December 30, 2026
 .Dt PKG-REPOSITORY 5
 .Os
 .Sh NAME
@@ -122,6 +122,19 @@ Optional source identifier.
 Optional integer revision number.
 .It Cm eol
 Optional end-of-life timestamp (Unix epoch).
+.It Cm extra
+Optional object holding fields of the repository's own, which
+.Xr pkg 8
+does not interpret.
+See the
+.Fl e
+option of
+.Xr pkg-repo 8 .
+The clients keep it in
+.Pa /var/db/pkg/repos/ Ns Ar name Ns Pa /meta .
+Like the rest of
+.Pa meta.conf ,
+it is not signed.
 .El
 .It Pa packagesite.pkg
 (Deprecated, kept for backward compatibility.)

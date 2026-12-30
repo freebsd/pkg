@@ -152,6 +152,7 @@ global:
 	pkg_rdeps;
 	pkg_repo_cached_name;
 	pkg_repo_create;
+	pkg_repo_create_add_extra;
 	pkg_repo_create_free;
 	pkg_repo_create_new;
 	pkg_repo_create_set_create_filelist;

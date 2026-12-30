@@ -522,6 +522,7 @@ _pkg_args() {
 			;;
 		(repo)
 			_arguments -A '-*' -s \
+				'*'{-e+,--extra=}'[add a field to the extra object of the repository meta]:name=value: ' \
 				'(-g --groups)'{-g+,--groups=}'[set group ownership of the repository files]:group:_groups' \
 				'(-h --hash)'{-h,--hash}'[rename repo files with a short hash appended]' \
 				'(-l --list-files)'{-l,--list-files}'[generate list of all files in repo as filesite.txz archive]' \
