@@ -319,13 +319,12 @@ pkg_repo_meta_parse(ucl_object_t *top, struct pkg_repo_meta **target, int versio
 
 	/*
 	 * A repository which does not advertise the packed listing has none:
-	 * do not let the defaults above make the clients ask for it.
+	 * do not let the defaults above make the clients ask for it.  The name
+	 * of the archive is kept for pkg_repo_create().
 	 */
 	if (ucl_object_find_key(top, "filesdb") == NULL) {
 		free(meta->filesdb);
 		meta->filesdb = NULL;
-		free(meta->filesdb_archive);
-		meta->filesdb_archive = NULL;
 	}
 
 	META_EXTRACT_STRING(source_identifier);
@@ -536,7 +535,8 @@ pkg_repo_meta_to_ucl(struct pkg_repo_meta *meta)
 	META_EXPORT_FIELD(result, meta, manifests_archive, string);
 	META_EXPORT_FIELD(result, meta, conflicts_archive, string);
 	META_EXPORT_FIELD(result, meta, fulldb_archive, string);
-	META_EXPORT_FIELD(result, meta, filesdb_archive, string);
+	if (meta->filesdb != NULL)
+		META_EXPORT_FIELD(result, meta, filesdb_archive, string);
 
 	META_EXPORT_FIELD(result, meta, source_identifier, string);
 	META_EXPORT_FIELD(result, meta, revision, int);

@@ -947,6 +947,9 @@ pkg_repo_create(struct pkg_repo_create *prc, char *path)
 			return (EPKG_FATAL);
 		}
 		close(fd);
+		/* The listing is to be created even if the file does not name it */
+		if (prc->filelist && prc->meta->filesdb == NULL)
+			prc->meta->filesdb = xstrdup("files.db");
 	} else {
 		prc->meta = pkg_repo_meta_default();
 	}

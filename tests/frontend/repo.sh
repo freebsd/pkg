@@ -11,6 +11,8 @@ tests_init \
 	repo_extra_fields \
 	repo_filelist_data \
 	repo_filelist_nofiles \
+	repo_filelist_meta \
+	repo_filelist_unadvertised \
 	repo_hash_regenerate \
 	repo_hash_root \
 	repo_hash_dirname
@@ -267,6 +269,66 @@ EOF
 		-o not-match:'"files":' \
 		-o not-match:'"directories":' \
 		sh -c 'bsdtar -xf data.pkg -O - data'
+}
+
+# Create in repo/ a package which installs a file
+filelist_new_pkg() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	echo "files: { ${TMPDIR}/plop: \"\" }" >> test.ucl
+	touch plop
+	mkdir repo
+	atf_check pkg create -M test.ucl -o repo
+}
+
+repo_filelist_meta_body() {
+	# --list-files publishes the listing even if the meta file does not
+	# name it, and only --list-files does
+	filelist_new_pkg
+
+	echo "version = 2;" > meta.ucl
+	atf_check -o ignore pkg repo -l -m meta.ucl -o list repo
+	atf_check \
+		-o match:'^filesdb = "files.db";' \
+		-o match:'^filesdb_archive = "filesdb";' \
+		cat list/meta.conf
+	atf_check -o match:'^files.db$' bsdtar -tf list/filesdb.pkg
+	atf_check -s exit:1 test -e list/files
+
+	atf_check -o ignore pkg repo -m meta.ucl -o nolist repo
+	atf_check -o not-match:'^filesdb' cat nolist/meta.conf
+
+	# The archive may be the only one to be given a name
+	echo 'filesdb_archive = "mylist";' >> meta.ucl
+	atf_check -o ignore pkg repo -l -m meta.ucl -o named repo
+	atf_check \
+		-o match:'^filesdb = "files.db";' \
+		-o match:'^filesdb_archive = "mylist";' \
+		cat named/meta.conf
+	atf_check -o match:'^files.db$' bsdtar -tf named/mylist.pkg
+}
+
+repo_filelist_unadvertised_body() {
+	# The clients do not ask for a listing the repository does not
+	# advertise, even if there is one under the default names
+	filelist_new_pkg
+	atf_check -o ignore pkg repo -l repo
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+REPOS_DIR=[]
+repositories: {
+	local: { url : file://${TMPDIR}/repo, rwhich_database: true }
+}
+EOF
+
+	atf_check -o ignore pkg -C ./pkg.conf update -f
+	atf_check test -e repos/local/files.db
+
+	rm -r repos
+	sed '/^filesdb/d' repo/meta.conf > meta.conf
+	mv meta.conf repo/meta.conf
+	atf_check -o ignore pkg -C ./pkg.conf update -f
+	atf_check test -e repos/local/db
+	atf_check -s exit:1 test -e repos/local/files.db
 }
 
 # Create the package $1 in the repository $2 and hash the repository
