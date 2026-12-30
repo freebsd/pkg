@@ -1286,11 +1286,42 @@ pkg_repo_sign(const char *path, struct pkgsign_ctx *sctx, const char *cmd, char 
 		*certlen -= 4;
 
 	/* remove the latest \n */
-	*siglen -= 1;
+	if (*siglen > 0 && (*sig)[*siglen - 1] == '\n')
+		(*siglen)--;
 
-	waitpid(spid, &pstatus, WNOHANG);
 	fclose(fps[0]);
 	fclose(fps[1]);
+
+	pid_t wpid;
+	if (end_seen) {
+		/* do not block if the signer keeps running after END */
+		do {
+			wpid = waitpid(spid, &pstatus, WNOHANG);
+		} while (wpid == -1 && errno == EINTR);
+	} else {
+		do {
+			wpid = waitpid(spid, &pstatus, 0);
+		} while (wpid == -1 && errno == EINTR);
+	}
+	if (wpid == spid) {
+		if (WIFEXITED(pstatus) && WEXITSTATUS(pstatus) != 0) {
+			pkg_emit_error("signing command '%s' exited with status %d",
+			    cmd, WEXITSTATUS(pstatus));
+			ret = EPKG_FATAL;
+		} else if (WIFSIGNALED(pstatus)) {
+			/* signer may hit SIGPIPE if it writes after END */
+			if (!(end_seen && WTERMSIG(pstatus) == SIGPIPE)) {
+				pkg_emit_error("signing command '%s' was killed by signal %d",
+				    cmd, WTERMSIG(pstatus));
+				ret = EPKG_FATAL;
+			}
+		}
+	}
+	if (ret == EPKG_OK && (*siglen == 0 || *certlen == 0)) {
+		pkg_emit_error("signing command '%s' produced no usable signature",
+		    cmd);
+		ret = EPKG_FATAL;
+	}
 
 done:
 	free(digest);
@@ -1357,11 +1388,13 @@ pack_command_sign(struct packing *pack, struct pkgsign_ctx *sctx, const char *pa
 
 	sig = NULL;
 	pub = NULL;
+	sigtype = NULL;
 
 	if (pkg_repo_sign(path, sctx, cmd, &sig, &signature_len, &sigtype, &pub,
 	    &pub_len) != EPKG_OK) {
 		free(sig);
 		free(pub);
+		free(sigtype);
 		return (EPKG_FATAL);
 	}
 
