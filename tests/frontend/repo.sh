@@ -13,7 +13,8 @@ tests_init \
 	repo_filelist_nofiles \
 	repo_hash_regenerate \
 	repo_hash_root \
-	repo_hash_dirname
+	repo_hash_dirname \
+	repo_signing_cmd_failure
 
 repo_v2_body() {
 	touch plop
@@ -64,6 +65,28 @@ EOF
 		-s exit:0 \
 		pkg repo .
 
+}
+
+repo_signing_cmd_failure_body() {
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	atf_check \
+		-o empty \
+		-e empty \
+		-s exit:0 \
+		pkg create -M test.ucl
+
+	atf_check \
+		-o ignore \
+		-e match:"signing command" \
+		-s exit:1 \
+		pkg repo . signing_command: false
+
+	rm -f meta.conf packagesite.* data.* filesite.*
+	atf_check \
+		-o ignore \
+		-e match:"signing command" \
+		-s exit:1 \
+		pkg repo . signing_command: true
 }
 
 repo_multiversion_body() {
