@@ -28,7 +28,7 @@ options \
 	"with-tests           => build tests" \
 	"with-tsan            => build with Clang ThreadSanitizer (non-prod use)" \
 	"with-openssl.pc      => build with openssl via pkg-config" \
-	"default-format:tzst  => Default compression format: tzst (default), txz, tbz, tar"
+	"default-format:tzst  => Default compression format: tzst (default), txz, tbz, tgz, tar, czst, cxz, cbz, cgz, cpio"
 
 # Apply command-line arguments now that options are declared
 _configure_apply
@@ -53,6 +53,11 @@ case "$_fmt" in
 	tbz)  define DEFAULT_COMPRESSION TBZ ;;
 	tgz)  define DEFAULT_COMPRESSION TGZ ;;
 	tar)  define DEFAULT_COMPRESSION TAR ;;
+	czst) define DEFAULT_COMPRESSION CZS ;;
+	cxz)  define DEFAULT_COMPRESSION CXZ ;;
+	cbz)  define DEFAULT_COMPRESSION CBZ ;;
+	cgz)  define DEFAULT_COMPRESSION CGZ ;;
+	cpio) define DEFAULT_COMPRESSION CPIO ;;
 	"")   define DEFAULT_COMPRESSION TZS ;;
 	*)    user_error "Invalid format $_fmt" ;;
 esac

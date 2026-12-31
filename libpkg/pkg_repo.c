@@ -363,6 +363,7 @@ pkg_repo_meta_extract_signature_pubkey(int fd, void *ud)
 	a = archive_read_new();
 	archive_read_support_filter_all(a);
 	archive_read_support_format_tar(a);
+	archive_read_support_format_cpio(a);
 
 	archive_read_open_fd(a, cb->afd, 4096);
 
@@ -417,6 +418,7 @@ pkg_repo_meta_extract_signature_fingerprints(int fd, void *ud)
 	a = archive_read_new();
 	archive_read_support_filter_all(a);
 	archive_read_support_format_tar(a);
+	archive_read_support_format_cpio(a);
 
 	archive_read_open_fd(a, cb->afd, 4096);
 

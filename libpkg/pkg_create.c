@@ -394,6 +394,16 @@ pkg_create_set_format(struct pkg_create *pc, const char *format)
 		pc->format = TGZ;
 	else if (STREQ(format, "tar"))
 		pc->format = TAR;
+	else if (STREQ(format, "czst"))
+		pc->format = CZS;
+	else if (STREQ(format, "cxz"))
+		pc->format = CXZ;
+	else if (STREQ(format, "cbz"))
+		pc->format = CBZ;
+	else if (STREQ(format, "cgz"))
+		pc->format = CGZ;
+	else if (STREQ(format, "cpio"))
+		pc->format = CPIO;
 	else
 		return (false);
 	return (true);

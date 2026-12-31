@@ -47,6 +47,11 @@ ATF_TC_BODY(packing_format_from_string, tc)
 	ATF_REQUIRE_EQ(packing_format_from_string("tbz"), TBZ);
 	ATF_REQUIRE_EQ(packing_format_from_string("tgz"), TGZ);
 	ATF_REQUIRE_EQ(packing_format_from_string("tar"), TAR);
+	ATF_REQUIRE_EQ(packing_format_from_string("czst"), CZS);
+	ATF_REQUIRE_EQ(packing_format_from_string("cxz"), CXZ);
+	ATF_REQUIRE_EQ(packing_format_from_string("cbz"), CBZ);
+	ATF_REQUIRE_EQ(packing_format_from_string("cgz"), CGZ);
+	ATF_REQUIRE_EQ(packing_format_from_string("cpio"), CPIO);
 	ATF_REQUIRE_EQ(packing_format_from_string("plop"), TXZ);
 }
 
@@ -58,6 +63,11 @@ ATF_TC_BODY(packing_format_to_string, tc)
 	ATF_REQUIRE_STREQ(packing_format_to_string(TBZ), "tbz");
 	ATF_REQUIRE_STREQ(packing_format_to_string(TGZ), "tgz");
 	ATF_REQUIRE_STREQ(packing_format_to_string(TAR), "tar");
+	ATF_REQUIRE_STREQ(packing_format_to_string(CZS), "czst");
+	ATF_REQUIRE_STREQ(packing_format_to_string(CXZ), "cxz");
+	ATF_REQUIRE_STREQ(packing_format_to_string(CBZ), "cbz");
+	ATF_REQUIRE_STREQ(packing_format_to_string(CGZ), "cgz");
+	ATF_REQUIRE_STREQ(packing_format_to_string(CPIO), "cpio");
 }
 
 ATF_TC_BODY(packing_format_is_valid, tc)
@@ -68,6 +78,11 @@ ATF_TC_BODY(packing_format_is_valid, tc)
 	ATF_REQUIRE_EQ(packing_is_valid_format("tbz"), true);
 	ATF_REQUIRE_EQ(packing_is_valid_format("tgz"), true);
 	ATF_REQUIRE_EQ(packing_is_valid_format("tar"), true);
+	ATF_REQUIRE_EQ(packing_is_valid_format("czst"), true);
+	ATF_REQUIRE_EQ(packing_is_valid_format("cxz"), true);
+	ATF_REQUIRE_EQ(packing_is_valid_format("cbz"), true);
+	ATF_REQUIRE_EQ(packing_is_valid_format("cgz"), true);
+	ATF_REQUIRE_EQ(packing_is_valid_format("cpio"), true);
 	ATF_REQUIRE_EQ(packing_is_valid_format("deb"), false);
 	ATF_REQUIRE_EQ(packing_is_valid_format(NULL), false);
 }
@@ -84,6 +99,13 @@ ATF_TC_BODY(packing_set_format, tc)
 	ATF_REQUIRE_STREQ(packing_set_format(a, TBZ, -1, -1), "tbz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TGZ, -1, -1), "tgz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TAR, -1, -1), "tar");
+#if defined(HAVE_ARCHIVE_WRITE_ADD_FILTER_ZSTD) && __FreeBSD_version >= 1300000
+	ATF_REQUIRE_STREQ(packing_set_format(a, CZS, -1, -1), "czst");
+#endif
+	ATF_REQUIRE_STREQ(packing_set_format(a, CXZ, -1, -1), "cxz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CBZ, -1, -1), "cbz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CGZ, -1, -1), "cgz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CPIO, -1, -1), "cpio");
 	ATF_REQUIRE_EQ(packing_set_format(a, 28, -1, -1), NULL);
 
 	/* compression min */
@@ -94,6 +116,13 @@ ATF_TC_BODY(packing_set_format, tc)
 	ATF_REQUIRE_STREQ(packing_set_format(a, TBZ, INT_MIN, -1), "tbz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TGZ, INT_MIN, -1), "tgz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TAR, INT_MIN, -1), "tar");
+#if defined(HAVE_ARCHIVE_WRITE_ADD_FILTER_ZSTD) && __FreeBSD_version >= 1300000
+	ATF_REQUIRE_STREQ(packing_set_format(a, CZS, INT_MIN, -1), "czst");
+#endif
+	ATF_REQUIRE_STREQ(packing_set_format(a, CXZ, INT_MIN, -1), "cxz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CBZ, INT_MIN, -1), "cbz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CGZ, INT_MIN, -1), "cgz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CPIO, INT_MIN, -1), "cpio");
 	ATF_REQUIRE_EQ(packing_set_format(a, 28, INT_MIN, -1), NULL);
 
 	/* compression max */
@@ -104,6 +133,13 @@ ATF_TC_BODY(packing_set_format, tc)
 	ATF_REQUIRE_STREQ(packing_set_format(a, TBZ, INT_MAX, -1), "tbz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TGZ, INT_MAX, -1), "tgz");
 	ATF_REQUIRE_STREQ(packing_set_format(a, TAR, INT_MAX, -1), "tar");
+#if defined(HAVE_ARCHIVE_WRITE_ADD_FILTER_ZSTD) && __FreeBSD_version >= 1300000
+	ATF_REQUIRE_STREQ(packing_set_format(a, CZS, INT_MAX, -1), "czst");
+#endif
+	ATF_REQUIRE_STREQ(packing_set_format(a, CXZ, INT_MAX, -1), "cxz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CBZ, INT_MAX, -1), "cbz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CGZ, INT_MAX, -1), "cgz");
+	ATF_REQUIRE_STREQ(packing_set_format(a, CPIO, INT_MAX, -1), "cpio");
 	ATF_REQUIRE_EQ(packing_set_format(a, 28, INT_MAX, -1), NULL);
 	archive_write_free(a);
 }

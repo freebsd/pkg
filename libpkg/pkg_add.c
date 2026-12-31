@@ -587,8 +587,14 @@ do_extract_dir(struct pkg_add_context* context, struct archive *a __unused, stru
 	}
 	aest = archive_entry_stat(ae);
 	d->perm = aest->st_mode;
-	d->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
-	d->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
+	if (archive_entry_uname(ae) != NULL)
+		d->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
+	else
+		d->uid = aest->st_uid;
+	if (archive_entry_gname(ae) != NULL)
+		d->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
+	else
+		d->gid = aest->st_gid;
 	d->uname = pkg_intern(archive_entry_uname(ae));
 	d->gname = pkg_intern(archive_entry_gname(ae));
 	d->time[0] = aest->st_atim;
@@ -629,8 +635,14 @@ file_from_entry(struct pkg_add_context *context, struct pkg_file *f,
 
 	aest = archive_entry_stat(ae);
 	f->perm = aest->st_mode;
-	f->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
-	f->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
+	if (archive_entry_uname(ae) != NULL)
+		f->uid = get_uid_from_uname(archive_entry_uname(ae), &context->ids);
+	else
+		f->uid = aest->st_uid;
+	if (archive_entry_gname(ae) != NULL)
+		f->gid = get_gid_from_gname(archive_entry_gname(ae), &context->ids);
+	else
+		f->gid = aest->st_gid;
 	f->uname = pkg_intern(archive_entry_uname(ae));
 	f->gname = pkg_intern(archive_entry_gname(ae));
 	/* Only use the archive entry time if the manifest did not already

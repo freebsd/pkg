@@ -124,7 +124,7 @@ cleanup:
 /*
  * options:
  * -M: manifest file
- * -f <format>: format could be tzst, txz, tgz, tbz or tar
+ * -f <format>: format could be tzst, txz, tgz, tbz, tar, czst, cxz, cbz, cgz or cpio
  * -g: globbing
  * -h: pkg name with hash and symlink
  * -m: path to dir where to find the metadata
