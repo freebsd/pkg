@@ -1293,6 +1293,7 @@ pkg_open2(struct pkg **pkg_p, struct archive **a, struct archive_entry **ae,
 	*a = archive_read_new();
 	archive_read_support_filter_all(*a);
 	archive_read_support_format_tar(*a);
+	archive_read_support_format_cpio(*a);
 
 	if (ctx.compression_threads >= 0) {
 		char buf[16];

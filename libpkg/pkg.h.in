@@ -1238,7 +1238,10 @@ void pkg_solve_problem_free(struct pkg_solve_problem *problem);
 /**
  * Archive formats options.
  */
-typedef enum pkg_formats { TAR, TGZ, TBZ, TXZ, TZS } pkg_formats;
+typedef enum pkg_formats {
+	TAR, TGZ, TBZ, TXZ, TZS,
+	CPIO, CGZ, CBZ, CXZ, CZS
+} pkg_formats;
 
 
 int pkg_load_metadata(struct pkg *, const char *, const char *, const char *, const char *, bool);

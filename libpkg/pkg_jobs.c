@@ -272,7 +272,12 @@ pkg_jobs_maybe_match_file(struct job_pattern *jp, const char *pattern)
 		    STREQ(dot_pos, "txz") ||
 		    STREQ(dot_pos, "tbz") ||
 		    STREQ(dot_pos, "tgz") ||
-		    STREQ(dot_pos, "tar")) {
+		    STREQ(dot_pos, "tar") ||
+		    STREQ(dot_pos, "czst") ||
+		    STREQ(dot_pos, "cxz") ||
+		    STREQ(dot_pos, "cbz") ||
+		    STREQ(dot_pos, "cgz") ||
+		    STREQ(dot_pos, "cpio")) {
 			if ((pkg_path = realpath(pattern, NULL)) != NULL) {
 				/* Dot pos is one character after the dot */
 				int len = dot_pos - pattern;

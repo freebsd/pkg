@@ -338,9 +338,33 @@ packing_set_format(struct archive *a, pkg_formats format, int clevel, int thread
 {
 	const char *notsupp_fmt = "%s is not supported, trying %s";
 	const char *notbltin_fmt = "%s is supported, but not builtin";
+	bool is_cpio = false;
 	int error;
 
 	pkg_formats elected_format;
+
+	switch (format) {
+	case CZS:
+	case CXZ:
+	case CBZ:
+	case CGZ:
+	case CPIO:
+		is_cpio = true;
+		if (archive_write_set_format_cpio_newc(a) != ARCHIVE_OK) {
+			pkg_emit_error("cpio format error: %s",
+			    archive_error_string(a));
+			return (NULL);
+		}
+		break;
+	case TZS:
+	case TXZ:
+	case TBZ:
+	case TGZ:
+	case TAR:
+		break;
+	default:
+		return (NULL);
+	}
 
 	/*
 	 * For several of these formats, ARCHIVE_WARN will be returned when an
@@ -348,10 +372,11 @@ packing_set_format(struct archive *a, pkg_formats format, int clevel, int thread
 	 */
 	switch (format) {
 	case TZS:
+	case CZS:
 #ifdef HAVE_ARCHIVE_WRITE_ADD_FILTER_ZSTD
 		error = archive_write_add_filter_zstd(a);
 		if (error == ARCHIVE_OK) {
-			elected_format = TZS;
+			elected_format = is_cpio ? CZS : TZS;
 			if (clevel == -1)
 				clevel = 19;
 			goto out;
@@ -363,16 +388,18 @@ packing_set_format(struct archive *a, pkg_formats format, int clevel, int thread
 		pkg_emit_error(notsupp_fmt, "zstd", "xz");
 		/* FALLTHRU */
 	case TXZ:
+	case CXZ:
 		if (archive_write_add_filter_xz(a) == ARCHIVE_OK) {
-			elected_format = TXZ;
+			elected_format = is_cpio ? CXZ : TXZ;
 			goto out;
 		}
 		pkg_emit_error(notsupp_fmt, "xz", "bzip2");
 		/* FALLTHRU */
 	case TBZ:
+	case CBZ:
 		error = archive_write_add_filter_bzip2(a);
 		if (error == ARCHIVE_OK) {
-			elected_format = TBZ;
+			elected_format = is_cpio ? CBZ : TBZ;
 			goto out;
 		} else if (error == ARCHIVE_WARN) {
 			pkg_emit_error(notbltin_fmt, "bzip2");
@@ -381,22 +408,24 @@ packing_set_format(struct archive *a, pkg_formats format, int clevel, int thread
 		pkg_emit_error(notsupp_fmt, "bzip2", "gzip");
 		/* FALLTHRU */
 	case TGZ:
+	case CGZ:
 		error = archive_write_add_filter_gzip(a);
 		if (error == ARCHIVE_OK) {
-			elected_format = TGZ;
+			elected_format = is_cpio ? CGZ : TGZ;
 			goto out;
 		} else if (error == ARCHIVE_WARN) {
 			pkg_emit_error(notbltin_fmt, "gzip");
 			return (NULL);
 		}
-		pkg_emit_error(notsupp_fmt, "gzip", "plain tar");
+		pkg_emit_error(notsupp_fmt, "gzip", is_cpio ? "plain cpio" : "plain tar");
 		/* FALLTHRU */
 	case TAR:
+	case CPIO:
 		archive_write_add_filter_none(a);
-		elected_format = TAR;
+		elected_format = is_cpio ? CPIO : TAR;
 		break;
 	default:
-		return (NULL);
+		__unreachable();
 	}
 
 out:
@@ -404,13 +433,14 @@ out:
 		clevel = 0;
 	/*
 	 * N.B., we only want to whine about this if the user actually selected
-	 * tar and specified a compress level.  If we had to fallback to tar,
-	 * that's not the user's fault.
+	 * tar or cpio and specified a compress level.  If we had to fallback
+	 * to tar, that's not the user's fault.
 	 */
-	if (format == TAR && clevel != 0)
-		pkg_emit_error("Plain tar and a compression level does not make sense");
+	if ((format == TAR || format == CPIO) && clevel != 0)
+		pkg_emit_error("Plain %s and a compression level does not make sense",
+		    packing_format_to_string(format));
 
-	if (elected_format != TAR) {
+	if (elected_format != TAR && elected_format != CPIO) {
 		char buf[16];
 		if (clevel != 0) {
 			/*
@@ -420,11 +450,15 @@ out:
 			if (clevel == INT_MIN) {
 				switch (elected_format) {
 					case TZS:
+					case CZS:
 						clevel = -5;
 						break;
 					case TXZ:
 					case TBZ:
 					case TGZ:
+					case CXZ:
+					case CBZ:
+					case CGZ:
 						clevel = 1;
 						break;
 					default:
@@ -433,11 +467,15 @@ out:
 			} else if (clevel == INT_MAX) {
 				switch (elected_format) {
 					case TZS:
+					case CZS:
 						clevel = 19;
 						break;
 					case TXZ:
 					case TBZ:
 					case TGZ:
+					case CXZ:
+					case CBZ:
+					case CGZ:
 						clevel = 9;
 						break;
 					default:
@@ -474,6 +512,16 @@ packing_format_from_string(const char *str)
 		return TGZ;
 	if (STREQ(str, "tar"))
 		return TAR;
+	if (STREQ(str, "czst"))
+		return CZS;
+	if (STREQ(str, "cxz"))
+		return CXZ;
+	if (STREQ(str, "cbz"))
+		return CBZ;
+	if (STREQ(str, "cgz"))
+		return CGZ;
+	if (STREQ(str, "cpio"))
+		return CPIO;
 	pkg_emit_error("unknown format %s, using txz", str);
 	return TXZ;
 }
@@ -488,7 +536,12 @@ packing_is_valid_format(const char *str)
 	    STREQ(str, "txz") ||
 	    STREQ(str, "tbz") ||
 	    STREQ(str, "tgz") ||
-	    STREQ(str, "tar"))
+	    STREQ(str, "tar") ||
+	    STREQ(str, "czst") ||
+	    STREQ(str, "cxz") ||
+	    STREQ(str, "cbz") ||
+	    STREQ(str, "cgz") ||
+	    STREQ(str, "cpio"))
 	    return (true);
 	return (false);
 }
@@ -513,6 +566,21 @@ packing_format_to_string(pkg_formats format)
 		break;
 	case TAR:
 		res = "tar";
+		break;
+	case CZS:
+		res = "czst";
+		break;
+	case CXZ:
+		res = "cxz";
+		break;
+	case CBZ:
+		res = "cbz";
+		break;
+	case CGZ:
+		res = "cgz";
+		break;
+	case CPIO:
+		res = "cpio";
 		break;
 	}
 
