@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd January 17, 2021
+.Dd December 30, 2026
 .Dt PKG-REPO 8
 .Os
 .Sh NAME
@@ -23,6 +23,7 @@
 .Sh SYNOPSIS
 .Nm
 .Op Fl hlqs
+.Op Fl e Ar name Ns = Ns Ar value
 .Op Fl g Ar groups
 .Op Fl m Ar meta-file
 .Op Fl o Ar output-dir
@@ -30,6 +31,7 @@
 .Pp
 .Nm
 .Op Cm --{hash,list-files,quiet,symlink}
+.Op Cm --extra Ar name Ns = Ns Ar value
 .Op Cm --groups Ar groups
 .Op Cm --meta-file Ar meta-file
 .Op Cm --output-dir Ar output-dir
@@ -245,6 +247,25 @@ Signing the catalogue is strongly recommended.
 The following options are supported by
 .Nm :
 .Bl -tag -width quiet
+.It Fl e Ar name Ns = Ns Ar value , Cm --extra Ar name Ns = Ns Ar value
+Add the field
+.Ar name
+to the
+.Cm extra
+object of
+.Pa meta.conf ,
+with the string
+.Ar value .
+.Ar name
+may hold lowercase letters, digits,
+.Sq _
+and
+.Sq - .
+This option may be given several times.
+It takes precedence over a field of the same name in
+.Ar meta-file ,
+or given earlier.
+Fields are not kept from an earlier run.
 .It Fl g Ar groups , Cm --groups Ar groups
 Set the group ownership of the repository files to
 .Ar groups .

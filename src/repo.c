@@ -38,8 +38,8 @@
 void
 usage_repo(void)
 {
-	fprintf(stderr, "Usage: pkg repo [-hlqs] [-m metafile] [-o output-dir] "
-                        "[-t <keytype> [-k keyfile | -c cmd]] <repo-path>\n\n");
+	fprintf(stderr, "Usage: pkg repo [-hlqs] [-e name=value] [-m metafile] "
+                        "[-o output-dir] [-t <keytype> [-k keyfile | -c cmd]] <repo-path>\n\n");
 	fprintf(stderr, "For more information see 'pkg help repo'.\n");
 }
 
@@ -53,7 +53,7 @@ exec_repo(int argc, char **argv)
 	bool	 got_sign_key = false;
 	bool	 got_signopts = false;
 	struct pkg_repo_create *prc = pkg_repo_create_new();
-	char	*cpos;
+	char	*cpos, *value;
 	sb_t	 cmd = sb_init();
 
 	hash = (getenv("PKG_REPO_HASH") != NULL);
@@ -61,6 +61,7 @@ exec_repo(int argc, char **argv)
 
 	struct option longopts[] = {
 		{ "sign-cmd",	required_argument,	NULL,	'c' },
+		{ "extra",	required_argument,	NULL,	'e' },
 		{ "groups",	required_argument,	NULL,	'g' },
 		{ "hash",	no_argument,		NULL,	'h' },
 		{ "sign-key",	required_argument,	NULL,	'k' },
@@ -73,11 +74,26 @@ exec_repo(int argc, char **argv)
 		{ NULL,		0,			NULL,	0   },
 	};
 
-	while ((ch = getopt_long(argc, argv, "+c:g:hk:lm:o:qst:", longopts, NULL)) != -1) {
+	while ((ch = getopt_long(argc, argv, "+c:e:g:hk:lm:o:qst:", longopts, NULL)) != -1) {
 		switch (ch) {
 		case 'c':
 			got_sign_cmd = got_signopts = true;
 			pkg_repo_create_set_signcmd(prc, optarg);
+			break;
+		case 'e':
+			if ((value = strchr(optarg, '=')) == NULL) {
+				pkg_repo_create_free(prc);
+				warnx("Not of the form name=value: '%s'",
+				    optarg);
+				usage_repo();
+				return (EXIT_FAILURE);
+			}
+			*value++ = '\0';
+			if (pkg_repo_create_add_extra(prc, optarg, value) !=
+			    EPKG_OK) {
+				pkg_repo_create_free(prc);
+				return (EXIT_FAILURE);
+			}
 			break;
 		case 'g':
 			pkg_repo_create_set_groups(prc, optarg);

@@ -446,6 +446,7 @@ struct pkg_repo_create {
 	struct pkg_repo_meta *meta;
 	ucl_object_t *groups;
 	ucl_object_t *expired_packages;
+	ucl_object_t *extra;
 	struct {
 		pkg_password_cb *cb;
 		const char *type;

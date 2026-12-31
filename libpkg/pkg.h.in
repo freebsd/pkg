@@ -880,6 +880,8 @@ void pkg_repo_create_set_signtype(struct pkg_repo_create *prc, const char *);
 void pkg_repo_create_set_signcmd(struct pkg_repo_create *prc, const char *);
 void pkg_repo_create_set_signkey(struct pkg_repo_create *prc, const char *);
 void pkg_repo_create_set_groups(struct pkg_repo_create *prc, const char *);
+int pkg_repo_create_add_extra(struct pkg_repo_create *prc, const char *name,
+    const char *value);
 void pkg_repo_create_set_expired_packages(struct pkg_repo_create *prc, const char *);
 int pkg_repo_create(struct pkg_repo_create *, char *path);
 

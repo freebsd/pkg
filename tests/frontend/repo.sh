@@ -9,6 +9,8 @@ tests_init \
 	repo_symlinks \
 	repo_content \
 	repo_extra_fields \
+	repo_extra_option \
+	repo_extra_option_invalid \
 	repo_filelist_data \
 	repo_filelist_nofiles \
 	repo_hash_regenerate \
@@ -216,6 +218,60 @@ EOF
 		-o match:'bar = 123;' \
 		-o match:'\}' \
 		cat meta.conf
+}
+
+repo_extra_option_body() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	mkdir repo
+	atf_check pkg create -M test.ucl -o repo
+	cat > pkg.conf << EOF
+PKG_DBDIR=${TMPDIR}
+REPOS_DIR=[]
+repositories: {
+	local: { url : file://${TMPDIR}/repo }
+}
+EOF
+
+	atf_check -o ignore pkg repo -e foo=old -e foo='a "b"=c' -e bar= repo
+	atf_check \
+		-o match:'^    foo = "a \\"b\\"=c";' \
+		-o match:'^    bar = "";' \
+		-o not-match:'old' \
+		cat repo/meta.conf
+	atf_check -o ignore pkg -C ./pkg.conf update -f
+	atf_check -o match:'"foo":"a \\"b\\"=c"' cat repos/local/meta
+
+	# The option replaces the field of the meta file, not the other ones
+	cat > meta.ucl << EOF
+version = 2;
+extra { foo = "file"; baz = 1; }
+EOF
+	atf_check -o ignore pkg repo -m meta.ucl --extra foo=option repo
+	atf_check \
+		-o match:'^    foo = "option";' \
+		-o match:'^    baz = 1;' \
+		-o not-match:'file"' \
+		-o not-match:'bar' \
+		cat repo/meta.conf
+
+	# Nothing is kept from the previous run
+	atf_check -o ignore pkg repo repo
+	atf_check -o not-match:'extra' cat repo/meta.conf
+}
+
+repo_extra_option_invalid_body() {
+	atf_check sh ${RESOURCEDIR}/test_subr.sh new_pkg test test 1 "${TMPDIR}"
+	mkdir repo
+	atf_check pkg create -M test.ucl -o repo
+
+	atf_check -s exit:1 -e match:"Not of the form name=value: 'foo'" \
+		pkg repo -e foo repo
+	for name in "" Foo "a b" a.b; do
+		atf_check -s exit:1 \
+			-e match:"invalid name for an extra field: '${name}'" \
+			pkg repo -e good=1 -e "${name}=bar" repo
+	done
+	atf_check -o inline:"test-1.pkg\n" ls repo
 }
 
 repo_filelist_nofiles_body() {

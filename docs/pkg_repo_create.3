@@ -1,4 +1,4 @@
-.Dd December 12, 2025
+.Dd December 30, 2026
 .Dt PKG_REPO_CREATE 3
 .Os
 .Sh NAME
@@ -6,7 +6,8 @@
 .Nm pkg_repo_create_new , pkg_repo_create_free ,
 .Nm pkg_repo_create_set_output_dir , pkg_repo_create_set_create_filelist ,
 .Nm pkg_repo_create_set_hash , pkg_repo_create_set_hash_symlink ,
-.Nm pkg_repo_create_set_metafile , pkg_repo_create_set_sign
+.Nm pkg_repo_create_set_metafile , pkg_repo_create_add_extra ,
+.Nm pkg_repo_create_set_sign
 .Nd create repository of packages
 .Sh LIBRARY
 .Lb libpkg
@@ -26,6 +27,8 @@
 .Fn pkg_repo_create_set_hash_symlink "struct pkg_repo_create *" "bool"
 .Ft void
 .Fn pkg_repo_create_set_metafile "struct pkg_repo_create *" "const char *"
+.Ft int
+.Fn pkg_repo_create_add_extra "struct pkg_repo_create *" "const char *" "const char *"
 .Ft void
 .Fn pkg_repo_create_set_sign "struct pkg_repo_create *" "char **" "int" "pkg_password *"
 .Ft int
@@ -76,6 +79,15 @@ Define the
 .Va path
 to the metafile that will be used when creating the repository. If none is
 specified that it will fallback on the internal default.
+.Pp
+.Fn pkg_repo_create_add_extra
+Add a field, given its name and its value, to the
+.Cm extra
+object of the metadata.
+It replaces the field of the same name of the metafile, if any.
+See
+.Xr pkg-repo 8
+for the names allowed.
 .Pp
 .Fn pkg_repo_create_set_sign
 Define the signing mechanism, which will be used to sign the metadata of the
