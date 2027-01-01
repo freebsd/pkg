@@ -454,4 +454,9 @@ EOF
 	    -o match:"libfoo.so.1: provided by fooA-1, fooB-1" \
 	    -s exit:0 \
 	    pkg info -d app
+
+	atf_check \
+	    -o match:"libfoo.so.1: required by app-1" \
+	    -s exit:0 \
+	    pkg info -r fooA
 }
