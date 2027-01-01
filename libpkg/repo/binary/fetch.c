@@ -71,49 +71,11 @@ pkg_repo_binary_file_path(struct pkg_repo *repo)
 	return (packagesite);
 }
 
-/*
- * The packages of a file:// repository are used in place. Only when they are
- * fetched (pkg fetch, pkg install -F, pkg upgrade -F), they are copied into
- * the cache like the packages of any other repository, unless they are in the
- * cache directory already.
- */
-static bool
-pkg_repo_binary_in_place(struct pkg_repo *repo, struct pkg *pkg)
-{
-	char path[MAXPATHLEN], realpkg[MAXPATHLEN], realcache[MAXPATHLEN];
-	const char *repopath;
-	size_t len;
-
-	repopath = pkg_repo_binary_file_path(repo);
-	if (repopath == NULL)
-		return (false);
-	if (!ctx.fetch_only)
-		return (true);
-
-	/* A missing package is reported as such by the in place code path */
-	snprintf(path, sizeof(path), "%s/%s", repopath, pkg->repopath);
-	if (realpath(path, realpkg) == NULL)
-		return (true);
-	if (realpath(ctx.cachedir, realcache) == NULL)
-		return (false);
-	len = strlen(realcache);
-	return (len > 0 && strncmp(realpkg, realcache, len) == 0 &&
-	    (realcache[len - 1] == '/' || realpkg[len] == '/'));
-}
-
-int
-pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
-	char *dest, size_t destlen)
+static int
+pkg_repo_binary_cache_path(struct pkg *pkg, char *dest, size_t destlen)
 {
 	const char *ext = NULL;
-	const char *repopath;
 	struct stat st;
-
-	if (pkg_repo_binary_in_place(repo, pkg)) {
-		repopath = pkg_repo_binary_file_path(repo);
-		snprintf(dest, destlen, "%s/%s", repopath, pkg->repopath);
-		return (EPKG_OK);
-	}
 
 	if (pkg->repopath != NULL)
 		ext = strrchr(pkg->repopath, '.');
@@ -128,16 +90,68 @@ pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
 		 */
 		pkg_snprintf(dest, destlen, "%S/%n-%v%S%z%S",
 		    ctx.cachedir, pkg, pkg, PKG_HASH_SEPSTR, pkg, ext);
-		if (stat (dest, &st) == -1 || pkg->pkgsize != st.st_size)
-			return (EPKG_FATAL);
-
-	}
-	else {
+	} else {
 		pkg_snprintf(dest, destlen, "%S/%n-%v%S%z", ctx.cachedir, pkg,
 		    pkg, PKG_HASH_SEPSTR, pkg);
 	}
 
+	if (stat(dest, &st) == -1 || pkg->pkgsize != st.st_size)
+		return (EPKG_FATAL);
+
 	return (EPKG_OK);
+}
+
+/*
+ * The packages of a file:// repository are used in place, unless:
+ * - they are only fetched (pkg fetch, pkg install -F, pkg upgrade -F), in
+ *   which case they are copied into the cache unless they are in the cache
+ *   directory already;
+ * - the package file in the file:// repository is gone, but a cached copy
+ *   of the expected size already exists in the cache directory.
+ */
+static bool
+pkg_repo_binary_in_place(struct pkg_repo *repo, struct pkg *pkg)
+{
+	char path[MAXPATHLEN], realpkg[MAXPATHLEN], realcache[MAXPATHLEN];
+	char cached[MAXPATHLEN];
+	const char *repopath;
+	size_t len;
+
+	repopath = pkg_repo_binary_file_path(repo);
+	if (repopath == NULL)
+		return (false);
+
+	snprintf(path, sizeof(path), "%s/%s", repopath, pkg->repopath);
+	if (!ctx.fetch_only) {
+		if (access(path, F_OK) == -1 &&
+		    pkg_repo_binary_cache_path(pkg, cached, sizeof(cached)) == EPKG_OK)
+			return (false);
+		return (true);
+	}
+
+	/* A missing package is reported as such by the in place code path */
+	if (realpath(path, realpkg) == NULL)
+		return (true);
+	if (realpath(ctx.cachedir, realcache) == NULL)
+		return (false);
+	len = strlen(realcache);
+	return (len > 0 && strncmp(realpkg, realcache, len) == 0 &&
+	    (realcache[len - 1] == '/' || realpkg[len] == '/'));
+}
+
+int
+pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
+	char *dest, size_t destlen)
+{
+	const char *repopath;
+
+	if (pkg_repo_binary_in_place(repo, pkg)) {
+		repopath = pkg_repo_binary_file_path(repo);
+		snprintf(dest, destlen, "%s/%s", repopath, pkg->repopath);
+		return (EPKG_OK);
+	}
+
+	return (pkg_repo_binary_cache_path(pkg, dest, destlen));
 }
 
 static int

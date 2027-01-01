@@ -28,7 +28,8 @@ tests_init \
 	fetch_file_repo_cached \
 	fetch_file_repo_in_cachedir \
 	fetch_only_file_repo_cached \
-	install_file_repo_in_place
+	install_file_repo_in_place \
+	install_file_repo_from_cache
 
 test_setup()
 {
@@ -442,6 +443,28 @@ install_file_repo_in_place_body()
 		-s exit:0 \
 		pkg -C "${CONF}/pkg.conf" install -U -r test -y test
 	atf_check -o empty ls ${CACHE}
+	atf_check \
+		-o inline:"b\ntest\n" \
+		pkg -C "${CONF}/pkg.conf" query -a %n
+}
+
+# if the file:// repository disappears after fetching, installing falls back to
+# the cached copies
+install_file_repo_from_cache_body()
+{
+	test_setup
+
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		pkg -C "${CONF}/pkg.conf" install -F -U -r test -y test
+	atf_check rm -rf ${REPO}
+	atf_check \
+		-o ignore \
+		-e empty \
+		-s exit:0 \
+		pkg -C "${CONF}/pkg.conf" install -U -r test -y test
 	atf_check \
 		-o inline:"b\ntest\n" \
 		pkg -C "${CONF}/pkg.conf" query -a %n
