@@ -4,8 +4,10 @@
 
 tests_init \
 	which_basic \
+	which_noversion \
 	which_origin \
 	which_quiet \
+	which_quiet_noversion \
 	which_quiet_origin \
 	which_not_found \
 	which_multiple \
@@ -33,11 +35,33 @@ EOF
 	    -o match:"was installed by package test-1" \
 	    -s exit:0 \
 	    pkg which ${TMPDIR}/file1
-
 	atf_check \
 	    -o match:"was installed by package test-1" \
 	    -s exit:0 \
 	    pkg which ${TMPDIR}/usr/local/bin/mybin
+}
+
+which_noversion_body() {
+	touch file1
+
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1" "${TMPDIR}"
+	cat << EOF >> test.ucl
+files: {
+    ${TMPDIR}/file1: "",
+}
+EOF
+
+	atf_check -o ignore -s exit:0 pkg register -M test.ucl
+
+	atf_check \
+	    -o match:"was installed by package test" \
+	    -s exit:0 \
+	    pkg which -n ${TMPDIR}/file1
+
+	atf_check \
+	    -o match:"was installed by package test" \
+	    -s exit:0 \
+	    pkg which --no-version ${TMPDIR}/file1
 }
 
 which_origin_body() {
@@ -56,6 +80,10 @@ EOF
 	    -o match:"was installed by package test" \
 	    -s exit:0 \
 	    pkg which -o ${TMPDIR}/file1
+	atf_check \
+	    -o match:"was installed by package test" \
+	    -s exit:0 \
+	    pkg which --origin ${TMPDIR}/file1
 }
 
 which_quiet_body() {
@@ -75,6 +103,33 @@ EOF
 	    -o inline:"test-1\n" \
 	    -s exit:0 \
 	    pkg which -q ${TMPDIR}/file1
+	atf_check \
+	    -o inline:"test-1\n" \
+	    -s exit:0 \
+	    pkg which --quiet ${TMPDIR}/file1
+}
+
+which_quiet_noversion_body() {
+	touch file1
+
+	atf_check -s exit:0 sh ${RESOURCEDIR}/test_subr.sh new_pkg "test" "test" "1" "${TMPDIR}"
+	cat << EOF >> test.ucl
+files: {
+    ${TMPDIR}/file1: "",
+}
+EOF
+
+	atf_check -o ignore -s exit:0 pkg register -M test.ucl
+
+	# Quiet + no-version: just the name
+	atf_check \
+	    -o inline:"test\n" \
+	    -s exit:0 \
+	    pkg which -qn ${TMPDIR}/file1
+	atf_check \
+	    -o inline:"test\n" \
+	    -s exit:0 \
+	    pkg which --quiet --no-version ${TMPDIR}/file1
 }
 
 which_quiet_origin_body() {
@@ -94,6 +149,10 @@ EOF
 	    -o inline:"test\n" \
 	    -s exit:0 \
 	    pkg which -qo ${TMPDIR}/file1
+	atf_check \
+	    -o inline:"test\n" \
+	    -s exit:0 \
+	    pkg which --quiet --origin ${TMPDIR}/file1
 }
 
 which_not_found_body() {
