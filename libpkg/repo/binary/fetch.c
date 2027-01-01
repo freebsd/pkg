@@ -54,19 +54,64 @@
 
 extern struct pkg_ctx ctx;
 
+static const char *
+pkg_repo_binary_file_path(struct pkg_repo *repo)
+{
+	const char *packagesite = pkg_repo_url(repo);
+
+	if (strncasecmp(packagesite, "file:/", 6) != 0)
+		return (NULL);
+	packagesite += 6;
+	/*
+	 * Collapse extra leading slashes so realpath(3) produces a single
+	 * leading slash on implementations like musl that preserve "//".
+	 */
+	while (packagesite[0] == '/' && packagesite[1] == '/')
+		packagesite++;
+	return (packagesite);
+}
+
+/*
+ * The packages of a file:// repository are used in place. Only when they are
+ * fetched (pkg fetch, pkg install -F, pkg upgrade -F), they are copied into
+ * the cache like the packages of any other repository, unless they are in the
+ * cache directory already.
+ */
+static bool
+pkg_repo_binary_in_place(struct pkg_repo *repo, struct pkg *pkg)
+{
+	char path[MAXPATHLEN], realpkg[MAXPATHLEN], realcache[MAXPATHLEN];
+	const char *repopath;
+	size_t len;
+
+	repopath = pkg_repo_binary_file_path(repo);
+	if (repopath == NULL)
+		return (false);
+	if (!ctx.fetch_only)
+		return (true);
+
+	/* A missing package is reported as such by the in place code path */
+	snprintf(path, sizeof(path), "%s/%s", repopath, pkg->repopath);
+	if (realpath(path, realpkg) == NULL)
+		return (true);
+	if (realpath(ctx.cachedir, realcache) == NULL)
+		return (false);
+	len = strlen(realcache);
+	return (len > 0 && strncmp(realpkg, realcache, len) == 0 &&
+	    (realcache[len - 1] == '/' || realpkg[len] == '/'));
+}
+
 int
 pkg_repo_binary_get_cached_name(struct pkg_repo *repo, struct pkg *pkg,
 	char *dest, size_t destlen)
 {
 	const char *ext = NULL;
-	const char *packagesite;
+	const char *repopath;
 	struct stat st;
 
-	packagesite = pkg_repo_url(repo);
-
-	if (strncmp(packagesite, "file:/", 6) == 0) {
-		snprintf(dest, destlen, "%s/%s", packagesite + 6,
-		    pkg->repopath);
+	if (pkg_repo_binary_in_place(repo, pkg)) {
+		repopath = pkg_repo_binary_file_path(repo);
+		snprintf(dest, destlen, "%s/%s", repopath, pkg->repopath);
 		return (EPKG_OK);
 	}
 
@@ -198,11 +243,11 @@ pkg_repo_binary_try_fetch(struct pkg_repo *repo, struct pkg *pkg,
 	}
 
 	/*
-	 * For a file:// repository the "cached" file is the repository's
-	 * own package file: it is never fetched, resumed or deleted, it
-	 * is only ever verified.
+	 * For a file:// repository used in place the "cached" file is the
+	 * repository's own package file: it is never fetched, resumed or
+	 * deleted, it is only ever verified.
 	 */
-	local_repo = !mirror && strncasecmp(packagesite, "file:/", 6) == 0;
+	local_repo = !mirror && pkg_repo_binary_in_place(repo, pkg);
 
 	if (mirror) {
 		const char *cachedir;
