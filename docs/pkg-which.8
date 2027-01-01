@@ -14,7 +14,7 @@
 .\"
 .\"     @(#)pkg.8
 .\"
-.Dd February 28, 2017
+.Dd January 1, 2027
 .Dt PKG-WHICH 8
 .Os
 .Sh NAME
@@ -22,11 +22,11 @@
 .Nd display which package installed a specific file
 .Sh SYNOPSIS
 .Nm
-.Op Fl gopqm
+.Op Fl gmnopq
 .Ar file
 .Pp
 .Nm
-.Op Cm --{glob,origin,path-search,quiet,show-match}
+.Op Cm --{glob,show-match,no-version,origin,path-search,quiet}
 .Ar file
 .Sh DESCRIPTION
 .Nm
@@ -42,8 +42,10 @@ Treat
 as a glob pattern.
 .It Fl m , Cm --show-match
 Show files that matched the glob pattern (requires --glob).
+.It Fl n , Cm --no-version
+Do not include the version number in the output.
 .It Fl o , Cm --origin
-Show the origin of the package instead of name-version.
+Show the origin of the package instead of its name.
 .It Fl p , Cm --path-search
 Search for the filename in PATH.
 .It Fl q , Cm --quiet
