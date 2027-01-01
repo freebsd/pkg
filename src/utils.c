@@ -317,13 +317,13 @@ charp_cmp(const void *a, const void *b)
 }
 
 /*
- * Print the installed packages which satisfy a given requirement.  They are
- * all listed on the same footing: any of them fulfils the requirement and
- * the order in which the query returns them is not meaningful.
+ * Print the installed packages which provide or require what, as told by
+ * relation.  They are all listed on the same footing: the order in which the
+ * query returns them is not meaningful.
  */
 static void
-print_depinfo_providers(struct pkgdb *db, const char *what,
-    pkgdb_query_fn query)
+print_depinfo_packages(struct pkgdb *db, const char *what,
+    const char *relation, pkgdb_query_fn query)
 {
 	struct pkgdb_it	*it;
 	struct pkg	*p = NULL;
@@ -344,7 +344,7 @@ print_depinfo_providers(struct pkgdb *db, const char *what,
 	}
 
 	qsort(names.d, names.len, sizeof(char *), charp_cmp);
-	printf("\t%s: provided by ", what);
+	printf("\t%s: %s by ", what, relation);
 	for (size_t i = 0; i < names.len; i++) {
 		printf("%s%s", names.d[i], i + 1 < names.len ? ", " : "\n");
 		free(names.d[i]);
@@ -354,6 +354,7 @@ print_depinfo_providers(struct pkgdb *db, const char *what,
 
 static void
 print_depinfo(struct pkgdb *db, struct pkg *pkg, bool print_tag,
+    const char *relation,
     int shlib_attr, const char *shlib_label, pkgdb_query_fn shlib_query,
     int provide_attr, const char *provide_label, pkgdb_query_fn provide_query)
 {
@@ -375,7 +376,7 @@ print_depinfo(struct pkgdb *db, struct pkg *pkg, bool print_tag,
 				printf("%-15s:\n", shlib_label);
 			shlibstag = true;
 		}
-		print_depinfo_providers(db, buf, shlib_query);
+		print_depinfo_packages(db, buf, relation, shlib_query);
 	}
 	free(slit);
 	free(sl);
@@ -388,7 +389,7 @@ print_depinfo(struct pkgdb *db, struct pkg *pkg, bool print_tag,
 				printf("%-15s:\n", provide_label);
 			reqtag = true;
 		}
-		print_depinfo_providers(db, buf, provide_query);
+		print_depinfo_packages(db, buf, relation, provide_query);
 	}
 	free(slit);
 	free(sl);
@@ -693,7 +694,7 @@ print_info(struct pkgdb *db, struct pkg * const pkg, uint64_t options)
 				}
 			}
 			if (db != NULL)
-				print_depinfo(db, pkg, print_tag,
+				print_depinfo(db, pkg, print_tag, "provided",
 				    PKG_ATTR_SHLIBS_REQUIRED, "Shared library requirements",
 				    pkgdb_query_shlib_provide,
 				    PKG_ATTR_REQUIRES, "Requirements",
@@ -716,7 +717,7 @@ print_info(struct pkgdb *db, struct pkg * const pkg, uint64_t options)
 				}
 			}
 			if (db != NULL)
-				print_depinfo(db, pkg, print_tag,
+				print_depinfo(db, pkg, print_tag, "required",
 				    PKG_ATTR_SHLIBS_PROVIDED, "Shared library provided",
 				    pkgdb_query_shlib_require,
 				    PKG_ATTR_PROVIDES, "Provides",
