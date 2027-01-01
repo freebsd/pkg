@@ -2046,6 +2046,13 @@ pkg_jobs_solve(struct pkg_jobs *j)
 {
 	int ret;
 
+	/*
+	 * When only fetching, the packages of file:// repositories are
+	 * copied into the cache instead of being used in place.
+	 */
+	ctx.fetch_only = j->type == PKG_JOBS_FETCH ||
+	    (j->flags & PKG_FLAG_SKIP_INSTALL) != 0;
+
 	if (j->system_shlibs.len == 0) {
 		/* If /usr/bin/uname is in the pkg database, we are targeting
 		 * a pkgbase system and should rely on the pkgbase packages to
