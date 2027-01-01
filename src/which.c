@@ -22,10 +22,13 @@
 #include <string.h>
 #include <xmalloc.h>
 
+static bool	 noversion = false;
+static bool	 orig = false;
+
 void
 usage_which(void)
 {
-	fprintf(stderr, "Usage: pkg which [-mqgop] <file>\n\n");
+	fprintf(stderr, "Usage: pkg which [-gmnopq] <file>\n\n");
 	fprintf(stderr, "For more information see 'pkg help which'.\n");
 }
 
@@ -43,6 +46,26 @@ already_in_list(charv_t *list, const char *pattern)
 	return (false);
 }
 
+void
+print_which(const char *match, const struct pkg *pkg)
+{
+	if (quiet) {
+		if (orig)
+			pkg_printf("%o\n", pkg);
+		else if (noversion)
+			pkg_printf("%n\n", pkg);
+		else
+			pkg_printf("%n-%v\n", pkg, pkg);
+	} else {
+		if (orig)
+			pkg_printf("%S was installed by package %o\n", match, pkg);
+		else if (noversion)
+			pkg_printf("%S was installed by package %n\n", match, pkg);
+		else
+			pkg_printf("%S was installed by package %n-%v\n", match, pkg, pkg);
+	}
+}
+
 int
 exec_which(int argc, char **argv)
 {
@@ -54,7 +77,6 @@ exec_which(int argc, char **argv)
 	char		*p, *path, *match, *savedpath;
 	int		 retcode = EXIT_FAILURE;
 	int		 ch, res, pathlen = 0;
-	bool		 orig = false;
 	bool		 glob = false;
 	bool		 search = false;
 	bool		 search_s = false;
@@ -62,6 +84,7 @@ exec_which(int argc, char **argv)
 
 	struct option longopts[] = {
 		{ "glob",		no_argument,	NULL,	'g' },
+		{ "no-version",		no_argument,	NULL,	'n' },
 		{ "origin",		no_argument,	NULL,	'o' },
 		{ "path-search",	no_argument,	NULL,	'p' },
 		{ "quiet",		no_argument,	NULL,	'q' },
@@ -71,10 +94,15 @@ exec_which(int argc, char **argv)
 
 	path = NULL;
 
-	while ((ch = getopt_long(argc, argv, "+gopqm", longopts, NULL)) != -1) {
+	while ((ch = getopt_long(argc, argv, "+gmnopq", longopts, NULL)) != -1) {
 		switch (ch) {
 		case 'g':
 			glob = true;
+			break;
+		case 'm':
+			break;
+		case 'n':
+			noversion = true;
 			break;
 		case 'o':
 			orig = true;
@@ -84,8 +112,6 @@ exec_which(int argc, char **argv)
 			break;
 		case 'q':
 			quiet = true;
-			break;
-		case 'm':
 			break;
 		default:
 			usage_which();
@@ -181,29 +207,14 @@ exec_which(int argc, char **argv)
 			while (pkgdb_it_next(it, &pkg, glob ? PKG_LOAD_FILES : PKG_LOAD_BASIC) == EPKG_OK) {
 				retcode = EXIT_SUCCESS;
 				if (!glob) {
-					if (quiet && orig)
-						pkg_printf("%o\n", pkg);
-					else if (quiet && !orig)
-						pkg_printf("%n-%v\n", pkg, pkg);
-					else if (!quiet && orig)
-						pkg_printf("%S was installed by package %o\n", patterns.d[i], pkg);
-					else
-						pkg_printf("%S was installed by package %n-%v\n", patterns.d[i], pkg, pkg);
+					print_which(patterns.d[i], pkg);
 				} else {
 					while (pkg_files(pkg, &file) == EPKG_OK) {
 						pkg_asprintf(&match, "%Fn", file);
 						if (match == NULL)
 							err(EXIT_FAILURE, "pkg_asprintf");
-						if (fnmatch(patterns.d[i], match, 0) == 0) {
-							if (quiet && orig)
-								pkg_printf("%o\n", pkg);
-							else if (quiet && !orig)
-								pkg_printf("%n-%v\n", pkg, pkg);
-							else if (!quiet && orig)
-								pkg_printf("%S was installed by package %o\n", match, pkg);
-							else
-								pkg_printf("%S was installed by package %n-%v\n", match, pkg, pkg);
-						}
+						if (fnmatch(patterns.d[i], match, 0) == 0)
+							print_which(match, pkg);
 						free(match);
 					}
 				}
